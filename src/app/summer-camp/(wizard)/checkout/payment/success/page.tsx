@@ -19,7 +19,7 @@ export default function PaymentSuccessPage() {
 
   useEffect(() => {
     if (countdown <= 0) {
-      router.push("/summer-camp/overview");
+      router.push("/summer-camp");
       return;
     }
 

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { CheckoutStatusBadge } from "@/components/registration/checkout-status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { stepFixHref } from "@/lib/registration-steps";
 import { cn } from "@/lib/utils";
 import type { CheckoutCamper, CheckoutRegistration } from "./actions";
 
@@ -10,25 +11,6 @@ type CamperCardProps = {
   camper: CheckoutCamper;
   selectedIds: Set<string>;
   onToggle: (id: string) => void;
-};
-
-const statusConfig = {
-  incomplete: {
-    label: "Incomplete",
-    variant: "destructive" as const,
-  },
-  ready: {
-    label: "Ready",
-    variant: "secondary" as const,
-  },
-  paid: {
-    label: "Paid",
-    variant: "default" as const,
-  },
-  refunded: {
-    label: "Refunded",
-    variant: "outline" as const,
-  },
 };
 
 function formatPrice(cents: number): string {
@@ -48,7 +30,6 @@ function RegistrationRow({
   onToggle: (id: string) => void;
 }) {
   const { status, incompleteSteps } = registration;
-  const config = statusConfig[status];
   const canSelect = status === "ready";
 
   const content = (
@@ -67,9 +48,7 @@ function RegistrationRow({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-medium">{registration.campName}</span>
-              <Badge variant={config.variant} className="text-xs">
-                {config.label}
-              </Badge>
+              <CheckoutStatusBadge status={status} className="text-xs" />
             </div>
             <p className="text-muted-foreground text-sm">
               {registration.campDates}
@@ -90,7 +69,10 @@ function RegistrationRow({
               <span key={step.step}>
                 {i > 0 && ", "}
                 <Link
-                  href={`/summer-camp/${step.step}`}
+                  href={stepFixHref(step.step, {
+                    camperId: registration.camperId,
+                    registrationId: registration.id,
+                  })}
                   className="underline underline-offset-2 hover:opacity-80"
                 >
                   {step.label}

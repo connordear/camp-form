@@ -3,6 +3,8 @@
  * These are used to check if a registration is ready for payment.
  */
 
+import { type FormStepSlug, stepLabel } from "./registration-steps";
+
 type CamperData = {
   id: string;
   firstName: string;
@@ -38,9 +40,14 @@ type RegistrationDetailsData = {
 } | null;
 
 export type IncompleteStep = {
-  step: string; // URL segment: "camper", "camp", "medical-info", "emergency-contact"
+  step: FormStepSlug; // URL segment under /registration
   label: string; // Display label
 };
+
+const incomplete = (step: FormStepSlug): IncompleteStep => ({
+  step,
+  label: stepLabel(step),
+});
 
 export type RegistrationCompleteness = {
   isComplete: boolean;
@@ -126,26 +133,23 @@ export function getRegistrationCompleteness(
 
   // Check each step
   if (!validateOverviewStep(data.camper, data.registration)) {
-    incompleteSteps.push({ step: "overview", label: "Overview" });
+    incompleteSteps.push(incomplete("overview"));
   }
 
   if (!validateCamperInfoStep(data.camper)) {
-    incompleteSteps.push({ step: "camper", label: "Camper Info" });
+    incompleteSteps.push(incomplete("camper"));
   }
 
   if (!validateCampInfoStep(data.registrationDetails)) {
-    incompleteSteps.push({ step: "camp", label: "Camp Info" });
+    incompleteSteps.push(incomplete("camp"));
   }
 
   if (!validateMedicalInfoStep(data.medicalInfo)) {
-    incompleteSteps.push({ step: "medical-info", label: "Medical Info" });
+    incompleteSteps.push(incomplete("medical-info"));
   }
 
   if (!validateEmergencyContactsStep(data.emergencyContacts)) {
-    incompleteSteps.push({
-      step: "emergency-contact",
-      label: "Emergency Contacts",
-    });
+    incompleteSteps.push(incomplete("emergency-contact"));
   }
 
   return {

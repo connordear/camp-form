@@ -1,19 +1,11 @@
-"use server";
-
-import { requireAuth } from "@/lib/auth-helpers";
 import {
   type CheckoutStatus,
   getCheckoutStatus,
   getRegistrationCompleteness,
   type IncompleteStep,
 } from "@/lib/registration-completeness";
-import {
-  type DiscountEvaluationResult,
-  evaluateDiscounts,
-  type RegistrationForDiscount,
-} from "@/lib/services/discount-service";
-import { getRegistrationsForCheckoutPage } from "@/lib/services/registration-service";
 import { formatDateRangeWithYear } from "@/lib/utils";
+import { getRegistrationsForCheckoutPage } from "./registration-service";
 
 /**
  * Individual registration data for display.
@@ -39,13 +31,14 @@ export type CheckoutCamper = {
 };
 
 /**
- * Server action to fetch all checkout data for the current user.
- * Returns campers with their registrations grouped together.
+ * One family's registrations for a year, grouped by camper, each with its
+ * checkout status and the steps it still needs. Checkout, the hub and the
+ * side navigation all read this.
  */
-export async function getCheckoutData(year: number): Promise<CheckoutCamper[]> {
-  const session = await requireAuth();
-  const userId = session.user.id;
-
+export async function getCheckoutCampers(
+  userId: string,
+  year: number,
+): Promise<CheckoutCamper[]> {
   const user = await getRegistrationsForCheckoutPage(userId, year);
 
   if (!user) {
@@ -63,7 +56,6 @@ export async function getCheckoutData(year: number): Promise<CheckoutCamper[]> {
     const camperRegistrations: CheckoutRegistration[] = [];
 
     for (const registration of camper.registrations) {
-      // Get completeness data
       // Note: registration.campYear is the relation object (due to `with`),
       // so we get the year integer from registration.campYear.year
       const completeness = getRegistrationCompleteness({
@@ -120,32 +112,4 @@ export async function getCheckoutData(year: number): Promise<CheckoutCamper[]> {
   }
 
   return checkoutCampers;
-}
-
-/**
- * Evaluates which discounts apply to a set of selected registrations.
- * This is called dynamically as the user selects/deselects registrations.
- */
-export async function evaluateCheckoutDiscounts(
-  registrations: Array<{
-    id: string;
-    camperId: string;
-    price: number;
-    numDays: number | null;
-  }>,
-): Promise<DiscountEvaluationResult> {
-  await requireAuth();
-
-  // Convert to format expected by discount service
-  // Note: r.price is already the total (unitPrice * numDays for day prices),
-  // so we always use quantity: 1 to avoid double-counting
-  const registrationsForDiscount: RegistrationForDiscount[] = registrations.map(
-    (r) => ({
-      camperId: r.camperId,
-      price: r.price,
-      quantity: 1,
-    }),
-  );
-
-  return evaluateDiscounts(registrationsForDiscount, true);
 }

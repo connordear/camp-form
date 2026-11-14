@@ -117,10 +117,13 @@ export default async function Home() {
           title="Summer camp"
           description="Register campers for summer programs, or look back at past registrations."
           status={myCamp ? campStatus(myCamp) : null}
-          primary={{
-            href: "/summer-camp/overview",
-            label: "Register campers",
-          }}
+          primary={
+            // Families with campers land on their registrations; new ones
+            // start adding campers.
+            myCamp && myCamp.camperCount > 0
+              ? { href: "/summer-camp", label: "View registrations" }
+              : { href: "/summer-camp/overview", label: "Register campers" }
+          }
         />
         <EntryCard
           icon={TentIcon}
