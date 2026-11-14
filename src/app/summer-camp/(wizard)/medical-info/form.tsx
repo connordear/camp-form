@@ -3,10 +3,12 @@ import type { CamperWithMedicalInfo } from "./schema";
 
 type CamperFormProps = {
   campersWithMedicalInfo: CamperWithMedicalInfo[];
+  year: number;
 };
 
 export default function MedicalInfoForm({
   campersWithMedicalInfo,
+  year,
 }: CamperFormProps) {
   return (
     <div className="flex flex-col gap-3 items-center">
@@ -26,7 +28,7 @@ export default function MedicalInfoForm({
         </p>
       </div>
       {(campersWithMedicalInfo ?? []).map((c) => (
-        <MedicalInfoField key={c.camper.id} data={c} />
+        <MedicalInfoField key={c.camper.id} data={c} year={year} />
       ))}
     </div>
   );

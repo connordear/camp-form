@@ -28,6 +28,7 @@ type MedicalInfoData = {
   healthCareNumber: string;
   familyDoctor: string;
   doctorPhone: string;
+  confirmedForYear: number | null;
 } | null;
 
 type EmergencyContactAssignment = {
@@ -79,15 +80,21 @@ export function validateCamperInfoStep(camper: CamperData): boolean {
 }
 
 /**
- * Validates that the medical info step is complete.
- * Requires: health care number, family doctor, doctor phone
+ * Validates that the medical info step is complete for a camp year.
+ * Requires: health care number, family doctor, doctor phone, and a parent
+ * having confirmed (or saved) the answers for that year. Medical info carries
+ * over between summers, so last year's answers must be looked at again.
  */
-export function validateMedicalInfoStep(medicalInfo: MedicalInfoData): boolean {
+export function validateMedicalInfoStep(
+  medicalInfo: MedicalInfoData,
+  year: number,
+): boolean {
   return !!(
     medicalInfo &&
     medicalInfo.healthCareNumber?.trim() &&
     medicalInfo.familyDoctor?.trim() &&
-    medicalInfo.doctorPhone?.trim()
+    medicalInfo.doctorPhone?.trim() &&
+    medicalInfo.confirmedForYear === year
   );
 }
 
@@ -144,7 +151,7 @@ export function getRegistrationCompleteness(
     incompleteSteps.push(incomplete("camp"));
   }
 
-  if (!validateMedicalInfoStep(data.medicalInfo)) {
+  if (!validateMedicalInfoStep(data.medicalInfo, data.registration.campYear)) {
     incompleteSteps.push(incomplete("medical-info"));
   }
 

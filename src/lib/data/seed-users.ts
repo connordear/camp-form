@@ -478,6 +478,8 @@ async function seed() {
             ? faker.lorem.sentence()
             : null,
           additionalInfo: Math.random() > 0.8 ? faker.lorem.sentence() : null,
+          // The seeded registrations are for 2026.
+          confirmedForYear: 2026,
         });
 
         // Link emergency contacts to camper

@@ -205,7 +205,7 @@ test("a step's mark turns complete once its form is saved", async ({
   await page.goto(`/summer-camp/camp#registration-${thisYearRegistrationId}`);
   const campInfo = stepLink(page, "Camp info");
   await expect(campInfo).toHaveAttribute("data-status", "not-started");
-  await expect(stepLink(page, "Medical info")).toHaveAttribute(
+  await expect(stepLink(page, "Emergency contacts")).toHaveAttribute(
     "data-status",
     "complete",
   );
@@ -214,5 +214,64 @@ test("a step's mark turns complete once its form is saved", async ({
   await page.getByRole("button", { name: /Save & Continue/ }).click();
   await expect(page).toHaveURL(/\/summer-camp\/medical-info$/);
   await expect(campInfo).toHaveAttribute("data-status", "complete");
-  await expect(stepLink(page, "Payment")).toContainText("1 ready");
+});
+
+test.describe("last summer's medical info", () => {
+  /** A returning camper registered this summer with everything else done. */
+  const onlyMedicalLeft = () =>
+    createPastYearPaidFixture(USERS.user.email, {
+      registerThisYear: true,
+      signed: true,
+    });
+
+  test("is shown read-only until confirmed, and blocks Save & Continue", async ({
+    page,
+  }) => {
+    const { year } = await onlyMedicalLeft();
+    await page.goto("/summer-camp/medical-info");
+
+    const medicalInfo = stepLink(page, "Medical info");
+    await expect(medicalInfo).toHaveAttribute("data-status", "not-started");
+    await expect(page.getByText(`REVIEW FOR ${year}`)).toBeVisible();
+    await expect(page.locator('input[value="123456789"]')).toBeDisabled();
+    await expect(stepLink(page, "Payment")).not.toContainText("ready");
+
+    await page.getByRole("button", { name: /Save & Continue/ }).click();
+    await expect(page.getByText("1 form needs your attention")).toBeVisible();
+    await expect(page).toHaveURL(/\/summer-camp\/medical-info$/);
+
+    await page.getByRole("button", { name: "Still correct" }).click();
+    await expect(medicalInfo).toHaveAttribute("data-status", "complete");
+    await expect(stepLink(page, "Payment")).toContainText("1 ready");
+    await page.getByRole("button", { name: /Save & Continue/ }).click();
+    await expect(page).toHaveURL(/\/summer-camp\/emergency-contact$/);
+  });
+
+  test("edited and saved counts as confirmed", async ({ page }) => {
+    await onlyMedicalLeft();
+    await page.goto("/summer-camp/medical-info");
+
+    await page.getByRole("button", { name: "Edit" }).click();
+    const doctor = page.locator('input[value="Dr E2E"]');
+    await expect(doctor).toBeEnabled();
+    await doctor.fill("Dr Newdoc");
+    await page.getByRole("button", { name: /Save & Continue/ }).click();
+    await expect(page).toHaveURL(/\/summer-camp\/emergency-contact$/);
+    await expect(stepLink(page, "Medical info")).toHaveAttribute(
+      "data-status",
+      "complete",
+    );
+  });
+
+  test("an unconfirmed registration can't be paid for by URL", async ({
+    page,
+  }) => {
+    const { thisYearRegistrationId } = await onlyMedicalLeft();
+    await page.goto(
+      `/summer-camp/checkout/payment?ids=${thisYearRegistrationId}`,
+    );
+    await expect(
+      page.getByText("No valid registrations to pay for."),
+    ).toBeVisible();
+  });
 });

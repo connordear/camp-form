@@ -1,10 +1,12 @@
 "use client";
-import { useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   CollapsibleFormCard,
   type CollapsibleFormCardRef,
 } from "@/components/forms/collapsible-form-card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import { Field, FieldSet } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
@@ -12,42 +14,44 @@ import { useAppForm } from "@/hooks/use-camp-form";
 import { useFormRegistry } from "@/hooks/use-form-registry";
 import { OTC_MEDICATIONS_LIST } from "@/lib/data/schema";
 import { camperAnchor } from "@/lib/registration-steps";
-import { saveMedicalInfo } from "./actions";
-import { type CamperWithMedicalInfo, medicalInfoSchema } from "./schema";
+import { confirmMedicalInfo, saveMedicalInfo } from "./actions";
+import {
+  type CamperWithMedicalInfo,
+  medicalInfoSchema,
+  toFormValues,
+} from "./schema";
 
 // Assuming you have a type for the Camper that includes the medical info relation
 type MedicalInfoFieldProps = {
   data: CamperWithMedicalInfo;
+  /** The summer being registered for. */
+  year: number;
 };
 
-export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
+export default function MedicalInfoField({
+  data,
+  year,
+}: MedicalInfoFieldProps) {
   const { camper, medicalInfo } = data;
 
+  // Answers from a past summer are shown read-only until the parent says
+  // they're still correct, or edits and saves them.
+  const savedIsComplete = useMemo(
+    () =>
+      medicalInfo !== null &&
+      medicalInfoSchema.safeParse(toFormValues(camper.id, medicalInfo)).success,
+    [camper.id, medicalInfo],
+  );
+  const [confirmedYear, setConfirmedYear] = useState(
+    medicalInfo?.confirmedForYear ?? null,
+  );
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const needsConfirming = savedIsComplete && confirmedYear !== year;
+  const reviewing = needsConfirming && !editing;
+
   const form = useAppForm({
-    defaultValues: {
-      camperId: camper.id,
-      healthCareNumber: medicalInfo?.healthCareNumber ?? "",
-      familyDoctor: medicalInfo?.familyDoctor ?? "",
-      doctorPhone: medicalInfo?.doctorPhone ?? "",
-      height: medicalInfo?.height ?? "",
-      weight: medicalInfo?.weight ?? "",
-
-      hasAllergies: medicalInfo?.hasAllergies ?? false,
-      allergiesDetails: medicalInfo?.allergiesDetails ?? "",
-      hasMedicationsAtCamp: medicalInfo?.hasMedicationsAtCamp ?? false,
-      medicationsAtCampDetails: medicalInfo?.medicationsAtCampDetails ?? "",
-      hasMedicalConditions: medicalInfo?.hasMedicalConditions ?? false,
-      medicalConditionsDetails: medicalInfo?.medicalConditionsDetails ?? "",
-      otcPermissions: medicalInfo?.otcPermissions ?? [...OTC_MEDICATIONS_LIST],
-      additionalInfo: medicalInfo?.additionalInfo ?? "",
-
-      // IMPORTANT: Explicitly set "Logic Gates" to false if null
-      // This prevents "uncontrolled to controlled" React warnings
-      hasMedicationsNotAtCamp: medicalInfo?.hasMedicationsNotAtCamp ?? false,
-      medicationsNotAtCampDetails:
-        medicalInfo?.medicationsNotAtCampDetails ?? "",
-      usesEpiPen: medicalInfo?.usesEpiPen ?? false,
-    },
+    defaultValues: toFormValues(camper.id, medicalInfo),
     validators: {
       onSubmit: medicalInfoSchema,
     },
@@ -56,6 +60,8 @@ export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
       const toastId = toast.loading("Saving medical info...");
       try {
         await saveMedicalInfo(value);
+        setConfirmedYear(year);
+        setEditing(false);
 
         // 2. User Feedback
         toast.success(`Saved info for ${data.camper.firstName}`, {
@@ -77,12 +83,38 @@ export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
   useFormRegistry({
     formApi: form,
     cardRef,
+    validate: async () => {
+      // Save & Continue stops here until the answers are confirmed.
+      if (reviewing) return false;
+      await form.validate("submit");
+      return form.state.isValid;
+    },
     save: async () => {
-      if (form.state.isDefaultValue) return true; // Nothing to save
+      // Unchanged and already confirmed: nothing to save. Unchanged but
+      // opened with Edit: saving confirms them for this year.
+      if (form.state.isDefaultValue && !needsConfirming) return true;
       await form.handleSubmit();
       return form.state.isSubmitted && !form.state.errors.length;
     },
   });
+
+  async function confirm() {
+    setConfirming(true);
+    const toastId = toast.loading("Confirming medical info...");
+    try {
+      const { confirmedForYear } = await confirmMedicalInfo(camper.id);
+      setConfirmedYear(confirmedForYear);
+      toast.success(`Confirmed info for ${camper.firstName}`, { id: toastId });
+    } catch (err) {
+      toast.error("Couldn't confirm. Please check the answers and save.", {
+        id: toastId,
+      });
+      console.error(err);
+      setEditing(true);
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   const title = `Medical Info - ${camper.firstName} ${camper.lastName}`;
 
@@ -97,14 +129,22 @@ export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
       >
         {({ isDefaultValue, isDirty, values }) => {
           const isComplete =
-            isDefaultValue && medicalInfoSchema.safeParse(values).success;
+            isDefaultValue &&
+            !needsConfirming &&
+            medicalInfoSchema.safeParse(values).success;
 
           return (
             <CollapsibleFormCard
               ref={cardRef}
               anchorId={camperAnchor(camper.id)}
               title={title}
-              statusBadge={<form.StatusBadge schema={medicalInfoSchema} />}
+              statusBadge={
+                needsConfirming && isDefaultValue ? (
+                  <Badge variant="destructive">REVIEW FOR {year}</Badge>
+                ) : (
+                  <form.StatusBadge schema={medicalInfoSchema} />
+                )
+              }
               isComplete={isComplete}
               isDirty={isDirty}
               maxWidth="max-w-2xl"
@@ -118,8 +158,16 @@ export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
                 className="flex flex-col gap-3"
               >
                 <CardContent>
+                  {reviewing && (
+                    <p className="mb-6 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                      These are the answers saved for {camper.firstName} from a
+                      past summer. Please check they are still correct for
+                      Summer {year}.
+                    </p>
+                  )}
                   <FieldSet
                     name="medical-info"
+                    disabled={reviewing}
                     className="w-full min-w-0 grid gap-6"
                   >
                     {/* --- SECTION 1: BASIC CONTACT --- */}
@@ -343,13 +391,32 @@ export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
                   </FieldSet>
                 </CardContent>
 
-                <CardFooter>
-                  <form.SubmitButton
-                    name="Save Medical Info"
-                    onClick={() => form.handleSubmit()}
-                  >
-                    Save Medical Info
-                  </form.SubmitButton>
+                <CardFooter className="flex flex-wrap gap-3">
+                  {reviewing ? (
+                    <>
+                      <Button
+                        type="button"
+                        disabled={confirming}
+                        onClick={confirm}
+                      >
+                        Still correct
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setEditing(true)}
+                      >
+                        Edit
+                      </Button>
+                    </>
+                  ) : (
+                    <form.SubmitButton
+                      name="Save Medical Info"
+                      onClick={() => form.handleSubmit()}
+                    >
+                      Save Medical Info
+                    </form.SubmitButton>
+                  )}
                 </CardFooter>
               </form>
             </CollapsibleFormCard>

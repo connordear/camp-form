@@ -48,7 +48,8 @@ export function SaveAndContinueButton() {
         router.push(stepHref(nextStep.step));
       } else {
         const toastId = toast.error(
-          `${result.errorCount} form${result.errorCount > 1 ? "s have" : " has"} validation errors`,
+          // Invalid, or (medical info) waiting to be confirmed.
+          `${result.errorCount} form${result.errorCount > 1 ? "s need" : " needs"} your attention`,
         );
 
         // Auto-dismiss after 2 seconds

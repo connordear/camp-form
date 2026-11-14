@@ -114,6 +114,7 @@ export async function createRegistrationFixture(email: string) {
     healthCareNumber: "123456789",
     familyDoctor: "Dr E2E",
     doctorPhone: "780-555-0100",
+    confirmedForYear: year,
   });
   const [contact] = await db
     .insert(schema.emergencyContacts)
@@ -214,14 +215,18 @@ export async function registrationExists(id: string) {
 
 /**
  * A camper who came last summer: a paid registration for a camp in the
- * previous year, medical info and emergency contacts on file, and no shirt
- * size (so their Camper info form would not validate). A camp in the current
- * year is open for them. With `registerThisYear` they also have a draft for
- * it that lacks only the Camp info signature.
+ * previous year, medical info confirmed for that year, emergency contacts on
+ * file, and no shirt size (so their Camper info form would not validate). A
+ * camp in the current year is open for them. With `registerThisYear` they
+ * also have a draft for it, missing the Camp info signature (unless
+ * `signed`) and this year's medical confirmation.
  */
 export async function createPastYearPaidFixture(
   email: string,
-  { registerThisYear = false }: { registerThisYear?: boolean } = {},
+  {
+    registerThisYear = false,
+    signed = false,
+  }: { registerThisYear?: boolean; signed?: boolean } = {},
 ) {
   await cleanupRegistrationFixture(email);
   const userId = await userIdFor(email);
@@ -275,6 +280,8 @@ export async function createPastYearPaidFixture(
     healthCareNumber: "123456789",
     familyDoctor: "Dr E2E",
     doctorPhone: "780-555-0100",
+    // Confirmed last summer, so it needs confirming again for this one.
+    confirmedForYear: pastYear,
   });
   const contacts = await db
     .insert(schema.emergencyContacts)
@@ -327,6 +334,12 @@ export async function createPastYearPaidFixture(
       })
       .returning();
     thisYearRegistrationId = draft.id;
+    if (signed) {
+      await db.insert(schema.registrationDetails).values({
+        registrationId: draft.id,
+        parentSignature: "E2E Parent",
+      });
+    }
   }
 
   return {

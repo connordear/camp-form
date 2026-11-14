@@ -16,5 +16,5 @@ export default async function MedicalInfoPage() {
   );
   if (attending.length === 0) return <NoCampersYet year={year} />;
 
-  return <MedicalInfoForm campersWithMedicalInfo={attending} />;
+  return <MedicalInfoForm campersWithMedicalInfo={attending} year={year} />;
 }

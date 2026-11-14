@@ -4,6 +4,8 @@ import { siteConfig } from "@/config/site";
 import { requireAuth } from "@/lib/auth-helpers";
 import { getRedeemableCouponId } from "@/lib/services/discount-coupon-service";
 import { getDiscountsByIds } from "@/lib/services/discount-service";
+import { getUpcomingCampYear } from "@/lib/services/home-service";
+import { getCheckoutCampers } from "@/lib/services/registration-progress";
 import { getRegistrationsByIds } from "@/lib/services/registration-service";
 import { stripe } from "@/lib/stripe";
 import { getBaseUrl } from "@/lib/utils";
@@ -24,6 +26,20 @@ export async function fetchClientSecret(
 
   if (!registrationIds?.length) {
     throw new Error("Please specify the registrations you wish to pay for");
+  }
+
+  // Only registrations with every step done can be paid for. The checkout
+  // page only offers those, but the ids arrive in the URL.
+  const year = await getUpcomingCampYear();
+  const ready = new Set(
+    year === null
+      ? []
+      : (await getCheckoutCampers(userId, year)).flatMap((c) =>
+          c.registrations.filter((r) => r.status === "ready").map((r) => r.id),
+        ),
+  );
+  if (registrationIds.some((id) => !ready.has(id))) {
+    return null; // The page sends them back to checkout.
   }
 
   const user = await getRegistrationsByIds(userId, registrationIds);
