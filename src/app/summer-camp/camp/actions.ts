@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth-helpers";
 import { db } from "@/lib/data/db";
 import { registrationDetails, registrations } from "@/lib/data/schema";
+import { getUpcomingCampYear } from "@/lib/services/home-service";
 import { getRegistrationDetailsForUser } from "@/lib/services/registration-service";
 import {
   insertRegistrationDetailSchema,
@@ -10,11 +11,14 @@ import {
   type RegistrationDetailFormValues,
 } from "./schema";
 
-export async function getRegistrations(): Promise<RegistrationDetail[]> {
+/** This year's registrations; past years are read-only and shown on the hub. */
+export async function getRegistrations(
+  year: number,
+): Promise<RegistrationDetail[]> {
   const session = await requireAuth();
   const userId = session.user.id;
 
-  const res = await getRegistrationDetailsForUser(userId);
+  const res = await getRegistrationDetailsForUser(userId, year);
 
   const regs =
     res?.campers.flatMap(
@@ -45,6 +49,10 @@ export async function saveRegistrationDetails(
 
   if (!registration || registration.camper?.user?.id !== userId) {
     throw new Error("Unable to save data for that registration");
+  }
+  // A past year's signature stays as it was signed.
+  if (registration.campYear !== (await getUpcomingCampYear())) {
+    throw new Error("That registration is no longer open for changes");
   }
 
   const { registrationId, ...detailsPayload } = validatedData;

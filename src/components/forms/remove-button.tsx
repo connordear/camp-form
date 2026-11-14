@@ -9,7 +9,13 @@ type RemoveButtonProps = { tooltip?: string } & React.ComponentProps<
 export default function RemoveButton({ tooltip, ...props }: RemoveButtonProps) {
   return (
     <WithTooltip text={tooltip}>
-      <Button type="button" variant="outline" size="icon" {...props}>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        aria-label={tooltip}
+        {...props}
+      >
         <XIcon />
       </Button>
     </WithTooltip>
