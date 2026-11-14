@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import { useManualFormRegistry } from "@/hooks/use-form-registry";
 import { RELATIONSHIP_OPTIONS } from "@/lib/data/schema";
+import { camperAnchor } from "@/lib/registration-steps";
 import { saveCamperEmergencyContacts } from "./actions";
 import type { OpenContactModalArgs } from "./form";
 import type {
@@ -159,6 +160,7 @@ export default function EmergencyContactField({
   return (
     <CollapsibleFormCard
       ref={cardRef}
+      anchorId={camperAnchor(camper.id)}
       title={title}
       statusBadge={<StaticFormStatusBadge status={status} />}
       isComplete={isComplete}

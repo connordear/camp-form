@@ -13,6 +13,7 @@ import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Switch } from "@/components/ui/switch";
 import { useAppForm } from "@/hooks/use-camp-form";
 import { useFormRegistry } from "@/hooks/use-form-registry";
+import { camperAnchor } from "@/lib/registration-steps";
 import { saveCamper } from "./actions";
 import type { OpenAddressFormArgs } from "./form";
 import {
@@ -124,6 +125,7 @@ export default function CamperField({
           return (
             <CollapsibleFormCard
               ref={cardRef}
+              anchorId={camperAnchor(camper.id)}
               title={title}
               statusBadge={<form.StatusBadge schema={camperInfoInsertSchema} />}
               isComplete={isComplete}

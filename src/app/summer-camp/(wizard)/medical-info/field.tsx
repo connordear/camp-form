@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAppForm } from "@/hooks/use-camp-form";
 import { useFormRegistry } from "@/hooks/use-form-registry";
 import { OTC_MEDICATIONS_LIST } from "@/lib/data/schema";
+import { camperAnchor } from "@/lib/registration-steps";
 import { saveMedicalInfo } from "./actions";
 import { type CamperWithMedicalInfo, medicalInfoSchema } from "./schema";
 
@@ -101,6 +102,7 @@ export default function MedicalInfoField({ data }: MedicalInfoFieldProps) {
           return (
             <CollapsibleFormCard
               ref={cardRef}
+              anchorId={camperAnchor(camper.id)}
               title={title}
               statusBadge={<form.StatusBadge schema={medicalInfoSchema} />}
               isComplete={isComplete}

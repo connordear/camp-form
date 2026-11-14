@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/lib/auth-helpers";
 import { db } from "@/lib/data/db";
 import { medicalInfo } from "@/lib/data/schema";
@@ -42,10 +43,12 @@ export async function saveMedicalInfo(rawInput: unknown) {
       target: medicalInfo.camperId, // The constraint to check (Primary Key)
       set: data, // The values to update if conflict occurs
     });
-
-    return { success: true };
   } catch (error) {
     console.error("Failed to save medical info:", error);
     throw new Error("Database error: Failed to save medical record.");
   }
+
+  // The layout holds the step status marks.
+  revalidatePath("/summer-camp", "layout");
+  return { success: true };
 }

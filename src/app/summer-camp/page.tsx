@@ -5,12 +5,11 @@ import { redirect } from "next/navigation";
 import { CheckoutStatusBadge } from "@/components/registration/checkout-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireAuth } from "@/lib/auth-helpers";
 import { formatCents } from "@/lib/campground/money";
 import { groupRegistrationsByYear } from "@/lib/registration-history";
 import { camperAnchor, stepFixHref, stepHref } from "@/lib/registration-steps";
 import { getCampersForUser } from "@/lib/services/camper-service";
-import { getUpcomingCampYear } from "@/lib/services/home-service";
+import { getRegistrationContext } from "@/lib/services/registration-context";
 import {
   type CheckoutCamper,
   type CheckoutRegistration,
@@ -130,11 +129,7 @@ function EmptyCard({ children }: { children: React.ReactNode }) {
  * needs, then past summers, read-only. The wizard registers for this summer.
  */
 export default async function RegistrationHubPage() {
-  const [session, year] = await Promise.all([
-    requireAuth(),
-    getUpcomingCampYear(),
-  ]);
-  const userId = session.user.id;
+  const { userId, year, attendingCamperIds } = await getRegistrationContext();
   const [familyCampers, thisYear, history] = await Promise.all([
     getCampersForUser(userId).then((u) => u?.campers ?? []),
     year === null ? Promise.resolve([]) : getCheckoutCampers(userId, year),
@@ -148,16 +143,11 @@ export default async function RegistrationHubPage() {
 
   const pastYears = groupRegistrationsByYear(history, year);
   const cameBefore = new Set(history.map((h) => h.camperId));
-  const attending = new Set(
-    thisYear.flatMap((c) =>
-      c.registrations.some((r) => r.status !== "refunded") ? [c.id] : [],
-    ),
-  );
   const notYetRegistered =
     year === null
       ? []
       : familyCampers.filter(
-          (c) => cameBefore.has(c.id) && !attending.has(c.id),
+          (c) => cameBefore.has(c.id) && !attendingCamperIds.includes(c.id),
         );
   const hasDrafts = thisYear.some((c) =>
     c.registrations.some(

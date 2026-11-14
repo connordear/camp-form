@@ -11,6 +11,7 @@ import { Field, FieldLabel, FieldSet } from "@/components/ui/field";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { useAppForm } from "@/hooks/use-camp-form";
 import { useFormRegistry } from "@/hooks/use-form-registry";
+import { registrationAnchor } from "@/lib/registration-steps";
 import { getAge } from "@/lib/utils";
 import { saveRegistrationDetails } from "./actions";
 import {
@@ -91,6 +92,7 @@ function CampFieldContent({ registration, age }: CampFieldContentProps) {
           return (
             <CollapsibleFormCard
               ref={cardRef}
+              anchorId={registrationAnchor(registration.id)}
               title={title}
               statusBadge={
                 <form.StatusBadge schema={insertRegistrationDetailSchema} />

@@ -1,6 +1,12 @@
 "use client";
 
-import { ChevronDownIcon, ListIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  ChevronDownIcon,
+  CircleIcon,
+  ListIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -12,9 +18,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { StepProgress, WizardProgress } from "@/lib/registration-progress";
 import {
   REGISTRATION_HUB_PATH,
   REGISTRATION_STEPS,
+  type RegistrationStepSlug,
   stepHref,
   stepIndexForPath,
 } from "@/lib/registration-steps";
@@ -23,9 +31,59 @@ import { cn } from "@/lib/utils";
 type RegistrationNavProps = {
   /** The summer the wizard registers for; null hides the steps. */
   year: number | null;
+  progress: WizardProgress | null;
 };
 
 const HUB_LABEL = "My registrations";
+
+function stepNote(step: RegistrationStepSlug, progress: StepProgress) {
+  if (step === "checkout") {
+    return progress.count > 0 ? `${progress.count} ready` : null;
+  }
+  return progress.state === "attention" ? `${progress.count} to finish` : null;
+}
+
+const STATE_TEXT = {
+  complete: "complete",
+  attention: "needs attention",
+  "not-started": "not started",
+} as const;
+
+function StepMark({
+  step,
+  progress,
+}: {
+  step: RegistrationStepSlug;
+  progress: StepProgress;
+}) {
+  // Payment is an action, not a form: it only gets a mark once it is done.
+  if (step === "checkout" && progress.state !== "complete") {
+    return <span className="size-4 shrink-0" aria-hidden />;
+  }
+  switch (progress.state) {
+    case "complete":
+      return (
+        <CheckCircle2Icon
+          className="size-4 shrink-0 text-green-600 dark:text-green-400"
+          aria-hidden
+        />
+      );
+    case "attention":
+      return (
+        <AlertCircleIcon
+          className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+          aria-hidden
+        />
+      );
+    default:
+      return (
+        <CircleIcon
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+      );
+  }
+}
 
 function itemClass(active: boolean) {
   return cn(
@@ -38,14 +96,17 @@ function itemClass(active: boolean) {
 
 /**
  * The registration section's navigation: "My registrations", then this
- * summer's steps. A vertical list on wide screens, a "Step 3 of 6" menu on
- * phones.
+ * summer's steps with a status mark each. A vertical list on wide screens,
+ * a "Step 3 of 6" menu on phones.
  */
-export default function RegistrationNav({ year }: RegistrationNavProps) {
+export default function RegistrationNav({
+  year,
+  progress,
+}: RegistrationNavProps) {
   const pathname = usePathname();
   const onHub = pathname === REGISTRATION_HUB_PATH;
   const stepIndex = stepIndexForPath(pathname);
-  const showSteps = year !== null;
+  const showSteps = year !== null && progress != null;
 
   const steps = showSteps
     ? REGISTRATION_STEPS.map(({ step, label }, i) => ({
@@ -53,6 +114,8 @@ export default function RegistrationNav({ year }: RegistrationNavProps) {
         label,
         href: stepHref(step),
         active: i === stepIndex,
+        progress: progress[step],
+        note: stepNote(step, progress[step]),
       }))
     : [];
 
@@ -97,7 +160,13 @@ export default function RegistrationNav({ year }: RegistrationNavProps) {
                       href={s.href}
                       className={cn(s.active && "font-semibold")}
                     >
-                      {s.label}
+                      <StepMark step={s.step} progress={s.progress} />
+                      <span className="flex-1">{s.label}</span>
+                      {s.note && (
+                        <span className="text-xs text-muted-foreground">
+                          {s.note}
+                        </span>
+                      )}
                     </Link>
                   </DropdownMenuItem>
                 ))}
@@ -131,9 +200,21 @@ export default function RegistrationNav({ year }: RegistrationNavProps) {
                   <Link
                     href={s.href}
                     aria-current={s.active ? "step" : undefined}
+                    data-status={s.progress.state}
                     className={itemClass(s.active)}
                   >
-                    {s.label}
+                    <StepMark step={s.step} progress={s.progress} />
+                    <span className="flex-1">{s.label}</span>
+                    {s.note && (
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {s.note}
+                      </span>
+                    )}
+                    {s.step !== "checkout" && (
+                      <span className="sr-only">
+                        , {STATE_TEXT[s.progress.state]}
+                      </span>
+                    )}
                   </Link>
                 </li>
               ))}

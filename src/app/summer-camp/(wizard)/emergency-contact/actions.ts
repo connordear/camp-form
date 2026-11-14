@@ -115,7 +115,7 @@ export async function saveEmergencyContact(rawInput: unknown) {
     })
     .returning();
 
-  revalidatePath("/summer-camp/emergency-contact");
+  revalidatePath("/summer-camp", "layout");
 
   return savedContact;
 }
@@ -155,7 +155,7 @@ export async function deleteEmergencyContact(contactId: string) {
       ),
     );
 
-  revalidatePath("/summer-camp/emergency-contact");
+  revalidatePath("/summer-camp", "layout");
 
   return { success: true };
 }
@@ -213,7 +213,7 @@ export async function saveCamperEmergencyContacts(
     }
   });
 
-  revalidatePath("/summer-camp/emergency-contact");
+  revalidatePath("/summer-camp", "layout");
 
   return { success: true };
 }

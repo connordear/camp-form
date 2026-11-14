@@ -1,11 +1,13 @@
 "use client";
 
 import { TagIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { stepHref } from "@/lib/registration-steps";
 import type {
   ApplicableDiscount,
   DiscountEvaluationResult,
@@ -164,7 +166,6 @@ export function CheckoutClient({ campers, year }: CheckoutClientProps) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Your Registrations for {year}</h1>
           <p className="text-muted-foreground">
             {hasCampers
               ? `${totalRegistrations} registration${totalRegistrations !== 1 ? "s" : ""} across ${campers.length} camper${campers.length !== 1 ? "s" : ""}`
@@ -198,14 +199,14 @@ export function CheckoutClient({ campers, year }: CheckoutClientProps) {
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground">
-              No registrations found for {year}. Head to the{" "}
-              <a
-                href="/summer-camp/overview"
+              No registrations found for {year}. Choose camps on{" "}
+              <Link
+                href={stepHref("overview")}
                 className="text-primary underline"
               >
-                Overview
-              </a>{" "}
-              page to create one.
+                Campers &amp; camps
+              </Link>{" "}
+              to create one.
             </p>
           </CardContent>
         </Card>

@@ -39,6 +39,9 @@ export async function saveCamper(camper: CamperInfoForm) {
     .set(camperInfo)
     .where(and(eq(campers.id, id), eq(campers.userId, userId)))
     .returning({ id: campers.id });
+
+  // The layout holds the step status marks.
+  revalidatePath("/summer-camp", "layout");
 }
 
 export async function saveAddress(
@@ -73,7 +76,7 @@ export async function saveAddress(
         .where(and(eq(campers.id, forCamperId), eq(campers.userId, userId)));
     }
 
-    revalidatePath("/summer-camp/camper");
+    revalidatePath("/summer-camp", "layout");
 
     return upsertedAddress;
   });

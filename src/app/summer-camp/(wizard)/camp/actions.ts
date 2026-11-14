@@ -1,5 +1,6 @@
 "use server";
 import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/lib/auth-helpers";
 import { db } from "@/lib/data/db";
 import { registrationDetails, registrations } from "@/lib/data/schema";
@@ -66,5 +67,6 @@ export async function saveRegistrationDetails(
     })
     .returning();
 
+  revalidatePath("/summer-camp", "layout");
   return savedDetails;
 }

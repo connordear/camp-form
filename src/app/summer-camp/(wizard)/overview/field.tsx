@@ -29,6 +29,40 @@ import type { Camper } from "./schema";
 const isWithinDays = (dateStr: string, days: number) =>
   daysUntil(dateStr, campgroundToday()) <= days;
 
+// A camp opens for sign-up once it has a price (a registration needs one)
+// and closes 5 days before it starts.
+const isClosed = (c: Camp) =>
+  c.prices.length === 0 || isWithinDays(c.startDate, 5);
+
+/** Camps that can still be picked: not chosen yet and open for sign-up. */
+export function selectableCampsFor(
+  camps: Camp[],
+  registrations: { campId: string }[],
+): Camp[] {
+  return camps.filter(
+    (c) => !registrations.some((r) => r.campId === c.id) && !isClosed(c),
+  );
+}
+
+/** A new draft for the first camp still open, or null if none is. */
+export function newRegistration(
+  camps: Camp[],
+  camper: { id: string; registrations: { campId: string }[] },
+): Camper["registrations"][number] | null {
+  const camp = selectableCampsFor(camps, camper.registrations)[0];
+  const price = camp?.prices[0];
+  if (!camp || !price) return null;
+  return {
+    id: createId(),
+    campId: camp.id,
+    camperId: camper.id,
+    campYear: camp.year,
+    status: "draft",
+    priceId: price.id,
+    numDays: price.isDayPrice ? 1 : undefined,
+  };
+}
+
 // These default values are used for mapping keys, not runtime defaults
 const defaultCamperValues: Camper = {
   id: createId(),
@@ -82,12 +116,6 @@ export const OverviewFieldGroup = withFieldGroup({
     const validCamps = camps.filter(
       (c) => !camper?.registrations.some((r) => r.campId === c.id),
     );
-
-    // A camp opens for sign-up once it has a price (a registration needs
-    // one) and closes 5 days before it starts.
-    const isClosed = (c: Camp) =>
-      c.prices.length === 0 || isWithinDays(c.startDate, 5);
-    const selectableCamps = validCamps.filter((c) => !isClosed(c));
 
     return (
       <FieldSet className="flex flex-col gap-3 w-full min-w-0">
@@ -303,26 +331,28 @@ export const OverviewFieldGroup = withFieldGroup({
                     );
                   })}
                 </Field>
-                <Button
-                  className="w-fit"
-                  type="button"
-                  disabled={!selectableCamps.length}
-                  onClick={() => {
-                    const defaultCamp = selectableCamps[0];
-                    const defaultPrice = defaultCamp.prices[0];
-                    field.pushValue({
-                      id: createId(),
-                      campId: defaultCamp.id,
-                      camperId: group.state.values.id ?? null,
-                      campYear: defaultCamp.year,
-                      status: "draft",
-                      priceId: defaultPrice.id,
-                      numDays: defaultPrice.isDayPrice ? 1 : undefined,
-                    });
-                  }}
-                >
-                  Add Camp
-                </Button>
+                {(() => {
+                  const next = newRegistration(camps, group.state.values);
+                  return (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        className="w-fit"
+                        type="button"
+                        disabled={!next}
+                        onClick={() => next && field.pushValue(next)}
+                      >
+                        Add Camp
+                      </Button>
+                      {!next && (
+                        <p className="text-sm text-muted-foreground">
+                          {camps.length === 0
+                            ? "No camps have been added for this summer yet."
+                            : "No more camps are open for registration."}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           }}

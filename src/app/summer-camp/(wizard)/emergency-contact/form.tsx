@@ -12,6 +12,8 @@ import type {
 type EmergencyContactFormProps = {
   campers: CamperWithEmergencyContacts[];
   allContacts: EmergencyContact[];
+  /** Contacts used by any of the family's campers, including ones not shown. */
+  assignedContactIds: string[];
 };
 
 export type OpenContactModalArgs = {
@@ -22,6 +24,7 @@ export type OpenContactModalArgs = {
 export default function EmergencyContactForm({
   campers,
   allContacts,
+  assignedContactIds: assignedIds,
 }: EmergencyContactFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentContact, setCurrentContact] =
@@ -30,16 +33,7 @@ export default function EmergencyContactForm({
     ((contactId: string) => void) | undefined
   >();
 
-  // Compute which contacts are assigned to at least one camper
-  const assignedContactIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const camperData of campers) {
-      for (const contact of camperData.emergencyContacts) {
-        ids.add(contact.id);
-      }
-    }
-    return ids;
-  }, [campers]);
+  const assignedContactIds = useMemo(() => new Set(assignedIds), [assignedIds]);
 
   function openContactModal({
     contact,
