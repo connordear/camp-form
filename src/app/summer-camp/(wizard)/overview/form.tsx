@@ -85,7 +85,7 @@ export default function OverviewForm({
   );
 
   const withHistory = useMemo(() => new Set(paidCamperIds), [paidCamperIds]);
-  // Campers from past summers with nothing chosen for this one show as a
+  // Campers from past years with nothing chosen for this one show as a
   // single line until the family registers them. Decided once, so removing
   // a camp again does not fold the camper away mid-edit.
   const [returningIds] = useState(
@@ -124,13 +124,13 @@ export default function OverviewForm({
           <CardTitle>Who's coming to camp in {year}?</CardTitle>
           <CardDescription className="flex flex-col gap-3 mt-1">
             <p>
-              Add each camper and choose their camps for Summer {year}. You can
-              work on several campers and camps at once.
+              Add each camper and choose their {year} camps. You can work on
+              several campers and camps at once.
             </p>
             <p>
               Addresses, medical info and emergency contacts are saved with your
-              account and carry over between campers and summers, so you only
-              need to update what has changed.
+              account and carry over between campers and years, so you only need
+              to update what has changed.
             </p>
             <p>
               When you finish each page, click Save &amp; Continue to move to
@@ -171,7 +171,7 @@ export default function OverviewForm({
                         id="returning-campers"
                         className="text-sm font-medium text-muted-foreground"
                       >
-                        From past summers
+                        From past years
                       </h3>
                       {field.state.value.map((camper, i) => {
                         if (!isCollapsed(camper.id)) return null;

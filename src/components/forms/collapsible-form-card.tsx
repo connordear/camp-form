@@ -57,7 +57,7 @@ type CollapsibleFormCardProps = {
  * - Starts collapsed if already complete, expanded otherwise
  * - Auto-collapses when isComplete transitions from false to true (after a save),
  *   but only if the form hasn't been touched (isDirty is false)
- * - Users can manually toggle expand/collapse at any time
+ * - Users can expand/collapse at any time by clicking the header or chevron
  * - When collapsed, shows only the header with title and status badge
  *
  * Exposes methods via ref:
@@ -118,7 +118,15 @@ export function CollapsibleFormCard({
         id={anchorId}
         className={cn("w-full scroll-mt-20", maxWidth, className)}
       >
-        <CardHeader>
+        <CardHeader
+          className="cursor-pointer select-none"
+          onClick={(e) => {
+            // The chevron and anything else interactive in the header (the
+            // status badge's tooltip) handle their own clicks.
+            if ((e.target as HTMLElement).closest("button, a, input")) return;
+            setIsOpen((open) => !open);
+          }}
+        >
           <div className="flex gap-3 justify-between items-center min-w-0">
             <CardTitle className="min-w-0 truncate">{title}</CardTitle>
             <div className="flex items-center gap-2 shrink-0">

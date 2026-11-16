@@ -62,8 +62,8 @@ function RegistrationRow({
       </div>
 
       {status === "incomplete" && incompleteSteps && (
-        <div className="border-destructive/20 bg-destructive/5 mt-2 rounded-md border p-2">
-          <p className="text-destructive text-xs font-medium">
+        <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2">
+          <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
             Missing:{" "}
             {incompleteSteps.map((step, i) => (
               <span key={step.step}>

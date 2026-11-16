@@ -3,7 +3,7 @@ export type YearGroup<T> = { year: number; items: T[] };
 /**
  * Groups registrations by camp year, newest year first, keeping the order of
  * the items within each year. `except` leaves one year out, such as the year
- * the hub already shows at the top.
+ * the Overview tab shows.
  */
 export function groupRegistrationsByYear<T extends { year: number }>(
   items: T[],

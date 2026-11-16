@@ -27,7 +27,7 @@ type EmergencyContactFieldProps = {
   openContactModal: (args: OpenContactModalArgs) => void;
 };
 
-function getRelationshipDisplay(contact: EmergencyContact): string {
+export function getRelationshipDisplay(contact: EmergencyContact): string {
   if (contact.relationship === "other" && contact.relationshipOther) {
     return contact.relationshipOther;
   }

@@ -26,6 +26,7 @@ type CamperFieldProps = {
   camper: CamperInfo;
   addresses: Address[];
   openAddressForm: (args: OpenAddressFormArgs) => void;
+  maxWidth?: string;
 };
 
 const shirtSizeOptions = [
@@ -52,6 +53,7 @@ export default function CamperField({
   camper,
   addresses,
   openAddressForm,
+  maxWidth,
 }: CamperFieldProps) {
   const addressOptions = addresses.map((a) => ({
     name: `${a.postalZip}`,
@@ -130,6 +132,7 @@ export default function CamperField({
               statusBadge={<form.StatusBadge schema={camperInfoInsertSchema} />}
               isComplete={isComplete}
               isDirty={isDirty}
+              maxWidth={maxWidth}
             >
               <form
                 onSubmit={(e) => {

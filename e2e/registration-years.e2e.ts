@@ -9,8 +9,8 @@ import {
 } from "./fixtures/registration";
 import { authFile, USERS } from "./users";
 
-// Summer camp across years: the hub, past registrations, and a wizard that
-// only asks about this summer's campers. The seeded `user` account has no
+// Summer camp across years: the tabs, past registrations, and a
+// registration flow that only asks about this year's campers. The seeded `user` account has no
 // campers of its own, so everything here comes from the fixtures.
 test.use({ storageState: authFile("user") });
 
@@ -20,12 +20,18 @@ test.afterEach(async () => {
 
 const camperName = `${E2E_CAMPER.firstName} ${E2E_CAMPER.lastName}`;
 
-/** The wizard's side navigation link for a step. */
+/** A step in the registration flow's step bar. */
 const stepLink = (page: Page, label: string) =>
   page
-    .getByRole("navigation", { name: "Registration" })
+    .getByRole("navigation", { name: "Registration steps" })
     .getByRole("list")
-    .getByRole("link", { name: new RegExp(`^${label}`) });
+    .getByRole("link", { name: new RegExp(label) });
+
+/** One of the summer camp tabs. */
+const tab = (page: Page, label: string) =>
+  page
+    .getByRole("navigation", { name: "Summer camp" })
+    .getByRole("link", { name: label });
 
 test.describe("deleting campers", () => {
   test("a camper with a paid past registration has no delete button", async ({
@@ -105,8 +111,8 @@ test("a past year's registration is not on Camp info", async ({ page }) => {
   await expect(page.getByText(E2E_CAMP_NAME)).toHaveCount(0);
 });
 
-test.describe("the hub", () => {
-  test("shows this summer and past summers in their own sections", async ({
+test.describe("the tabs", () => {
+  test("Overview is the flow's first step, Past registrations the years before", async ({
     page,
   }) => {
     const { year, pastYear } = await createPastYearPaidFixture(
@@ -114,37 +120,73 @@ test.describe("the hub", () => {
       { registerThisYear: true },
     );
     await page.goto("/summer-camp");
+    await expect(page).toHaveURL(/\/summer-camp\/overview$/);
+    await expect(tab(page, "Overview")).toHaveAttribute("aria-current", "page");
+    await expect(stepLink(page, "Campers & camps")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
 
-    const thisSummer = page.getByRole("region", { name: `Summer ${year}` });
-    await expect(thisSummer.getByText(E2E_CAMP_NAME)).toBeVisible();
-    await expect(thisSummer.getByText("Incomplete")).toBeVisible();
-    await expect(
-      thisSummer.getByRole("link", { name: "Camp info" }),
-    ).toHaveAttribute("href", /\/summer-camp\/camp#registration-/);
-    await expect(
-      thisSummer.getByRole("link", { name: "Continue registration" }),
-    ).toBeVisible();
-
-    const past = page.getByRole("region", { name: `Summer ${pastYear}` });
+    await tab(page, "Past registrations").click();
+    await expect(page).toHaveURL(/\/summer-camp\/past$/);
+    const past = page.getByRole("region", { name: `${pastYear} camps` });
     await expect(past.getByText(E2E_CAMP_NAME)).toBeVisible();
     await expect(past.getByText("Paid", { exact: true })).toBeVisible();
     await expect(past.getByText("Paid $105.00")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: `${year} camps` }),
+    ).toHaveCount(0);
   });
 
-  test("prompts to register a returning camper with nothing this summer", async ({
+  test("are on the registration flow too, under Overview", async ({ page }) => {
+    await createPastYearPaidFixture(USERS.user.email, {
+      registerThisYear: true,
+    });
+    await page.goto("/summer-camp/camp");
+    await expect(tab(page, "Overview")).toHaveAttribute("aria-current", "page");
+    await expect(stepLink(page, "Camp info")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+  });
+
+  test("Campers shows every camper, registered this year or not", async ({
     page,
   }) => {
-    const { year, camperId } = await createPastYearPaidFixture(
+    const { camperId, year } = await createPastYearPaidFixture(
       USERS.user.email,
     );
-    await page.goto("/summer-camp");
+    await page.goto("/summer-camp/campers");
+    await expect(tab(page, "Campers")).toHaveAttribute("aria-current", "page");
+
+    const camper = page.getByRole("region", { name: camperName });
+    await expect(camper).toBeVisible();
+    await expect(page.locator(`#camper-${camperId}`)).toBeVisible();
+    // Last year's medical answers wait for this year's review here too.
+    await expect(page.locator(`#medical-${camperId}`)).toBeVisible();
+    await expect(camper.getByText(`REVIEW FOR ${year}`)).toBeVisible();
+
+    // Clicking anywhere on a card's header opens and closes it.
+    const card = page.locator(`#camper-${camperId}`);
+    const toggle = card.getByRole("button", { name: /(Collapse|Expand) section/ });
+    const before = await toggle.getAttribute("aria-label");
+    await card.getByText(camperName, { exact: true }).click();
+    await expect(toggle).not.toHaveAttribute("aria-label", before ?? "");
+    await card.getByText(camperName, { exact: true }).click();
+    await expect(toggle).toHaveAttribute("aria-label", before ?? "");
+  });
+
+  test("Contacts lists the family's emergency contacts", async ({ page }) => {
+    await createPastYearPaidFixture(USERS.user.email);
+    await page.goto("/summer-camp/contacts");
+    await expect(tab(page, "Contacts")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("780-555-0101")).toBeVisible();
+    await expect(page.getByText("780-555-0102")).toBeVisible();
     await expect(
-      page.getByText(`${E2E_CAMPER.firstName} isn't registered for ${year} yet.`),
+      page.getByText(`Listed for ${E2E_CAMPER.firstName}`).first(),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Register", exact: true }).click();
-    await expect(page).toHaveURL(
-      new RegExp(`/summer-camp/overview#camper-${camperId}$`),
-    );
+    // The per-camper assignment cards stay in the registration flow.
+    await expect(page.getByText(/^Emergency Contacts - /)).toHaveCount(0);
   });
 
   test("sends a family with no campers into the wizard", async ({ page }) => {
@@ -188,7 +230,7 @@ test.describe("a returning camper", () => {
     ).toBeVisible();
 
     // The deep link opens their card, which starts folded when complete.
-    await page.goto(`/summer-camp/medical-info#camper-${camperId}`);
+    await page.goto(`/summer-camp/medical-info#medical-${camperId}`);
     await expect(page.locator('input[value="123456789"]')).toBeVisible();
   });
 });
@@ -209,6 +251,8 @@ test("a step's mark turns complete once its form is saved", async ({
     "data-status",
     "complete",
   );
+  // Nothing is ready to pay yet.
+  await expect(stepLink(page, "Payment")).toHaveAccessibleName(/locked/);
 
   await page.locator('input[name="parentSignature"]').fill("E2E Parent");
   await page.getByRole("button", { name: /Save & Continue/ }).click();
@@ -234,7 +278,7 @@ test.describe("last summer's medical info", () => {
     await expect(medicalInfo).toHaveAttribute("data-status", "not-started");
     await expect(page.getByText(`REVIEW FOR ${year}`)).toBeVisible();
     await expect(page.locator('input[value="123456789"]')).toBeDisabled();
-    await expect(stepLink(page, "Payment")).not.toContainText("ready");
+    await expect(stepLink(page, "Payment")).toHaveAccessibleName(/locked/);
 
     await page.getByRole("button", { name: /Save & Continue/ }).click();
     await expect(page.getByText("1 form needs your attention")).toBeVisible();

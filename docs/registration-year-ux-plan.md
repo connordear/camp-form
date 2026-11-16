@@ -14,7 +14,7 @@ The registration flow was built for a single summer. Two recent fixes (`ff38227`
 
 | Page | Year handling today | Problem |
 |---|---|---|
-| `/registration` | Redirects to the overview | No landing page; "My Registrations" in the user menu opens an edit form |
+| `/summer-camp` | Redirects to the overview | No landing page; "My Registrations" in the user menu opens an edit form |
 | Overview | Upcoming year only; lists every camper the family ever added | Past registrations are invisible. With no upcoming year, "Add Camp" is disabled with no explanation. Welcome copy says the forms "have been updated this year" |
 | Camper Info, Medical Info, Emergency Contacts | No year concept; show every camper | A camper who is not attending this year still gets a form on each step, and an invalid one blocks Save & Continue (`saveAllForms` validates every form on the page) |
 | Camp Info | **All years** (`getRegistrationDetailsForUser` has no year filter) | Past registrations appear as editable cards with no year in the title, and `saveRegistrationDetails` will overwrite a past year's signature |
@@ -24,7 +24,7 @@ The registration flow was built for a single summer. Two recent fixes (`ff38227`
 
 ### Data-loss bug to fix first
 
-`saveRegistrationsForUser` (`src/app/registration/overview/actions.ts`) deletes every camper missing from the submitted form, and `registrations.camper_id` cascades on delete. The delete button is hidden only when the camper has a non-draft registration **in the form**, and the form now holds only the upcoming year. So a camper who attended in 2026 and has nothing yet for 2027 shows the delete button, and deleting them removes their paid 2026 registrations, details and medical info. The server has no guard at all.
+`saveRegistrationsForUser` (`src/app/summer-camp/overview/actions.ts`) deletes every camper missing from the submitted form, and `registrations.camper_id` cascades on delete. The delete button is hidden only when the camper has a non-draft registration **in the form**, and the form now holds only the upcoming year. So a camper who attended in 2026 and has nothing yet for 2027 shows the delete button, and deleting them removes their paid 2026 registrations, details and medical info. The server has no guard at all.
 
 ## 2. Should families get the admin's year selector?
 
@@ -52,7 +52,7 @@ A short review of commercial camp portals and form-design guidance (sources at t
 | A household dashboard is the home page: add campers, register, pay and finish forms from one place | iCampPro, CampBrain portals | The hub in section 3 |
 | Required forms are listed under each registration with their status, and the dashboard flags what is incomplete | CampBrain ("View Details" under each registration), US Sports Camps ("health forms incomplete") | Each hub row lists its missing steps and links straight to the right camper's card |
 | Returning families confirm what changed instead of re-entering it | Regpack, Camp Discovery | "Review for 2027" in Phase 3 |
-| Longer flows use a vertical step list with named steps and a status mark per step; phones get a compact "Step 2 of 6" | Visa design system, UXPin, Lollypop | The side navigation in section 3 |
+| Longer flows use a vertical step list with named steps and a status mark per step; phones get a compact "Step 2 of 6" | Visa design system, UXPin, Lollypop | The step list in section 3 |
 
 One caution from the same guidance: only show step status that is accurate. Ours can be, because `getRegistrationCompleteness` already computes it on the server.
 
@@ -60,58 +60,85 @@ One caution from the same guidance: only show step status that is accurate. Ours
 
 ### Routes
 
-| Route | Purpose |
-|---|---|
-| `/registration` | New hub: "My registrations". This summer at the top, past summers below |
-| `/registration/overview` … `/registration/checkout` | The wizard, unchanged URLs, always for the upcoming year |
+| Route | Tab | Purpose |
+|---|---|---|
+| `/summer-camp` | Overview | This year's registrations, drafts included, each with its next step |
+| `/summer-camp/overview` … `/summer-camp/checkout` | Overview | The registration flow, unchanged URLs, always for the upcoming year |
+| `/summer-camp/past` | Past registrations | Earlier years, read-only |
+| `/summer-camp/campers` | Campers | Every camper in the family, with their details and medical info |
+| `/summer-camp/contacts` | Contacts | Emergency contacts, and who is listed for each camper |
 
 Layouts:
 
-- `src/app/registration/layout.tsx` holds the side navigation for the whole section, hub included.
-- The wizard pages move into a route group, `src/app/registration/(wizard)/`, whose layout adds the Save & Continue button. URLs do not change. (Today the button would also appear on `/registration`, because any path it does not recognise counts as "before the first step".)
+- `src/app/summer-camp/layout.tsx` puts the tabs beside every summer camp page.
+- The flow's pages sit in a route group, `src/app/summer-camp/(wizard)/`, whose layout adds the step bar and the Save & Continue button. URLs do not change. (Without the group the button would also appear on `/summer-camp`, because any path it does not recognise counts as "before the first step".)
 
-### Side navigation (vertical tabs)
+### Tabs (every page)
 
-Replace the horizontal button group (`src/components/nav/registration-nav.tsx`) with a vertical list in the same style as `src/app/campground/campground-tabs.tsx`, so the two halves of the site look alike:
+*Revised twice.* The first build put "My registrations" and the steps in one sidebar on every page, which mixed a place with the stages of a task. The second kept the steps in the flow only and gave the hub no navigation, which left past years and the family's standing details (campers, medical info, contacts) reachable only through the flow, and only for campers registered this year. The steps and the places are now separate: places are tabs, the steps are a bar inside the flow.
 
 ```
-My registrations
-
-SUMMER 2027
-✓  Campers & camps
-✓  Camper info
-!  Camp info            1 to finish
-○  Medical info
-○  Emergency contacts
-   Payment              2 ready
+OVERVIEW          ← also active inside the registration flow
+Past registrations
+Campers
+Contacts
 ```
 
-- Two levels: the hub link, then the steps under a "Summer {year}" heading. With no upcoming year the steps are not shown.
-- Each step shows a status: complete, needs attention (with a count), or not started. The status is the per-registration result of `getRegistrationCompleteness`, combined across this year's registrations. Payment shows how many registrations are ready to pay.
-- The first step is renamed from "Overview" to "Campers & camps". The hub is now the overview, and two things called overview would confuse. The URL stays `/registration/overview`.
-- Phones: a single "Step 3 of 6 · Camp info" control that opens the same list with the same status marks. Seven items do not fit in a row the way the two campground tabs do.
-- The step list is defined once (for example `src/lib/registration-steps.ts`) and used by the side nav, the Save & Continue button and `registration-completeness.ts`. Today it is copied in two files.
-- The layout is a server component and Next.js does not re-render layouts on navigation between sibling pages, so save actions must call `revalidatePath("/registration", "layout")` for the marks to update.
+- Vertical on wide screens (`src/components/nav/registration-tabs.tsx`), a row across the top on phones ("Past" for short).
+- Overview is this year. "Register a camper" and each card's "Continue" go into the flow, and the Overview tab stays selected there.
+- Campers and Contacts reuse the flow's cards (`CamperField`, `MedicalInfoField`, `EmergencyContactField`), each with its own Save button, for every camper in the family rather than only this year's. Changes there count toward this year's registrations as well. Campers are added in the flow, together with a camp.
+- Medical cards anchor as `#medical-{camperId}`, since the Campers tab shows them beside the camper card (`#camper-{camperId}`).
 
-### Hub (`/registration`)
+### Step bar (registration flow only)
 
-- **Summer {year}** (when a year is open): one row per registration with camper, camp, dates, price and a status badge. Reuse `getCheckoutData(year)`, which already computes `incomplete | ready | paid | refunded` and the missing steps.
-  - Incomplete: the row lists its missing steps. Each links to that step and opens that camper's card (`/registration/medical-info#camper-{id}`), so a parent does not hunt through every camper's forms.
-  - Ready: "Pay" links to checkout.
+A horizontal, numbered bar above each step page:
+
+```
+ ✓            ✓           ③          ④            ✓            🔒
+Campers     Camper     Camp info   Medical    Emergency     Payment
+& camps      info        Emma       info      contacts
+```
+
+- Steps are numbered 1–6 so they read as a sequence, not as tabs. The number's circle carries the status: a check when complete, amber while some campers still need the step, plain when not started.
+- Say who, not how many: an amber step lists the campers still to finish it ("Emma"), not "1 to finish". The full list is in a tooltip when it is cut short.
+- Payment shows a lock until a registration is ready, then "N ready", and a check when everything is paid.
+- The status is the per-registration result of `getRegistrationCompleteness`, combined across this year's registrations.
+- The first step is called "Campers & camps", not "Overview", which is the tab. The URL stays `/summer-camp/overview`.
+- Phones: a single "Step 3 of 6 · Camp info" control that opens the same list.
+- The steps are defined once (`src/lib/registration-steps.ts`) and used by the step bar, the Save & Continue button and `registration-completeness.ts`.
+- The layout is a server component and Next.js does not re-render layouts on navigation between sibling pages, so save actions must call `revalidatePath("/summer-camp", "layout")` for the marks to update.
+
+### Colour
+
+Amber means in progress, everywhere: the step marks, Overview's "In progress" badge, checkout's "Missing" box, the medical card's "Review for {year}" badge. Red is kept for things that actually went wrong. Nothing has gone wrong when a form is unfinished.
+
+### Naming the year
+
+Camps can run outside summer (a camp in late December belongs to that year's list), so the year is labelled "{year} camps", not "Summer {year}".
+
+### Overview tab (`/summer-camp`)
+
+- **{year} camps** (when a year is open): one card per registration with camper, camp, dates, price and a status badge. Reuse `getCheckoutData(year)`, which already computes `incomplete | ready | paid | refunded` and the missing steps.
+  - One action per card. In progress: the card lists what is still to do as plain text, and a "Continue" button goes to the first unfinished step and opens that camper's card (`/summer-camp/medical-info#medical-{id}`).
+  - Ready to pay: "Pay" links to checkout.
   - Returning campers with nothing for this year: a line such as "Emma isn't registered for 2027 yet" with a "Register" button.
-  - One primary button: "Register campers", or "Continue registration" when drafts exist.
-- **Registration closed** (year is `null`): "Registration for next summer isn't open yet." No wizard link.
-- **Past summers**: grouped by year, newest first, read-only rows with camper, camp, dates, status and amount paid. Abandoned past-year drafts are not listed (the bookings page hides unpaid expired holds for the same reason).
-- A family with no campers and an open year is redirected to `/registration/overview`, so first-time users do not get an extra click.
+  - The page-level button is only for adding: "Register a camper".
+- **Registration closed** (year is `null`): "Registration for next year's camps isn't open yet." No wizard link.
 
-### Wizard
+### Past registrations tab (`/summer-camp/past`)
 
-- The year is stated in the side navigation heading and in each page title.
-- With no upcoming year, every wizard route redirects to the hub.
+Grouped by year, newest first, read-only rows with camper, camp, dates, status and amount paid. The upcoming year is on Overview, not here. Abandoned past-year drafts are not listed (the bookings page hides unpaid expired holds for the same reason).
+
+- A family with no campers and an open year is redirected to `/summer-camp/overview`, so first-time users do not get an extra click.
+
+### Registration flow
+
+- The year is stated above each page title ("2027 camps").
+- With no upcoming year, every flow route redirects to Overview.
 - Overview: campers attending this year show as today. Returning campers with nothing for this year show collapsed (name and a "Register for 2027" button) instead of an empty expanded form. Delete is offered only for campers with no paid or refunded registration in any year.
 - Camper Info, Medical Info, Emergency Contacts: only campers with a registration in the upcoming year. Empty state points back to the overview.
 - Camp Info: only the upcoming year's registrations.
-- Payment success redirects to the hub.
+- Payment success redirects to Overview.
 
 ## 4. Phases
 
@@ -126,12 +153,12 @@ Tests: e2e — a camper with a paid past-year registration has no delete button,
 
 ### Phase 1 — Hub and navigation
 
-1. Route group move and the side navigation described above, without status marks yet. Define the step list once and rename the first step.
+1. Route group move and the step list described above, without status marks yet. Define the step list once and rename the first step.
 2. `getRegistrationHistoryForUser(userId)` in `registration-service.ts`: all non-draft registrations with camp, camp year and price.
 3. A pure `groupRegistrationsByYear` helper with unit tests (`bun test src`).
-4. Hub page at `src/app/registration/page.tsx`, following the structure of `src/app/campground/bookings/page.tsx`.
-5. Links: navbar "Summer Camp" and user menu "My Registrations" go to `/registration`. The home card links to the hub when the family has campers and to the overview when it has none, and its label follows ("View registrations" or "Register campers").
-6. Payment success redirects to `/registration`.
+4. Hub page at `src/app/summer-camp/page.tsx`, following the structure of `src/app/campground/bookings/page.tsx`.
+5. Links: navbar "Summer Camp" and user menu "My Registrations" go to `/summer-camp`. The home card links to the hub when the family has campers and to the overview when it has none, and its label follows ("View registrations" or "Register campers").
+6. Payment success redirects to `/summer-camp`.
 
 Tests: e2e — hub shows this year and past years in the right sections; closed state when no camps are upcoming; a new user is redirected into the wizard.
 
@@ -141,7 +168,7 @@ Tests: e2e — hub shows this year and past years in the right sections; closed 
 2. Redirect wizard routes to the hub when the year is `null`.
 3. Filter Camper Info, Medical Info and Emergency Contacts to attending campers, with empty states.
 4. Overview: collapsed rows for returning campers; replace the "updated this year" welcome copy with text that works every year.
-5. Status marks in the side navigation, with the layout revalidation noted in section 3.
+5. Status marks in the step list, with the layout revalidation noted in section 3.
 6. Deep links from the hub and the checkout "Missing:" list to a camper's card: give each card an `id`, and expand and scroll to it when the URL hash matches.
 
 Tests: e2e — a returning camper not registered this year gets no form on the later steps and does not block Save & Continue; registering them makes their forms appear with last year's data filled in; a step's mark changes from "needs attention" to complete after its form is saved.
@@ -152,9 +179,18 @@ Medical info and camper details carry over from year to year, which is the point
 
 - Add `confirmed_for_year` (integer, nullable) to `medical_info`. `validateMedicalInfoStep` treats the step as incomplete until the value equals the registration's year.
 - A returning camper's Medical Info card opens with last year's answers shown read-only, and two buttons: "Still correct" (sets the year, one click) and "Edit" (opens the form; saving sets the year).
-- The side navigation marks the step "needs attention" until each attending camper is confirmed.
+- The step list marks the step "needs attention" until each attending camper is confirmed.
 
 This needs a migration and changes `registration-completeness.ts` and its callers.
+
+### Phase 4 — Tabs on every page
+
+1. `REGISTRATION_TABS` and `tabForPath` in `src/lib/registration-steps.ts`; `src/components/nav/registration-tabs.tsx`; `src/app/summer-camp/layout.tsx`.
+2. The flow's step list becomes a horizontal step bar (`src/components/nav/registration-step-bar.tsx`).
+3. Overview keeps only this year; past years move to `/summer-camp/past`.
+4. `/summer-camp/campers` and `/summer-camp/contacts` reuse the flow's cards for every camper in the family. Medical cards get their own `#medical-{id}` anchor.
+
+Tests: e2e — each tab is marked current on its page and on the flow; Past registrations lists last year and not this year; Campers shows a camper not registered this year, with the medical review; Contacts lists each camper.
 
 ## 5. Decisions for the owner
 

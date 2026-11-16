@@ -346,7 +346,7 @@ export const OverviewFieldGroup = withFieldGroup({
                       {!next && (
                         <p className="text-sm text-muted-foreground">
                           {camps.length === 0
-                            ? "No camps have been added for this summer yet."
+                            ? "No camps have been added for this year yet."
                             : "No more camps are open for registration."}
                         </p>
                       )}

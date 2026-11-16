@@ -8,6 +8,8 @@ import type { Address, AddressFormValues, CamperInfo } from "./schema";
 type CamperFormProps = {
   campers: CamperInfo[];
   addresses: Address[];
+  /** Max width class for each card; defaults to the card's own. */
+  cardMaxWidth?: string;
 };
 
 export type OpenAddressFormArgs = {
@@ -16,7 +18,11 @@ export type OpenAddressFormArgs = {
   onAddressCreated?: (addressId: string) => void;
 };
 
-export default function CamperForm({ campers, addresses }: CamperFormProps) {
+export default function CamperForm({
+  campers,
+  addresses,
+  cardMaxWidth,
+}: CamperFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentAddress, setCurrentAddress] = useState<AddressFormValues>();
   const [activeCamperId, setActiveCamperId] = useState<CamperInfo["id"]>();
@@ -45,6 +51,7 @@ export default function CamperForm({ campers, addresses }: CamperFormProps) {
             camper={camper}
             addresses={addresses}
             openAddressForm={openAddressForm}
+            maxWidth={cardMaxWidth}
           />
         ))}
       </div>

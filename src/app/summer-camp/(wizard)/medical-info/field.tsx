@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAppForm } from "@/hooks/use-camp-form";
 import { useFormRegistry } from "@/hooks/use-form-registry";
 import { OTC_MEDICATIONS_LIST } from "@/lib/data/schema";
-import { camperAnchor } from "@/lib/registration-steps";
+import { medicalAnchor } from "@/lib/registration-steps";
 import { confirmMedicalInfo, saveMedicalInfo } from "./actions";
 import {
   type CamperWithMedicalInfo,
@@ -24,8 +24,11 @@ import {
 // Assuming you have a type for the Camper that includes the medical info relation
 type MedicalInfoFieldProps = {
   data: CamperWithMedicalInfo;
-  /** The summer being registered for. */
-  year: number;
+  /**
+   * The camp year being registered for, or null while registration is
+   * closed, when there is nothing to re-confirm for.
+   */
+  year: number | null;
 };
 
 export default function MedicalInfoField({
@@ -47,7 +50,8 @@ export default function MedicalInfoField({
   );
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const needsConfirming = savedIsComplete && confirmedYear !== year;
+  const needsConfirming =
+    year !== null && savedIsComplete && confirmedYear !== year;
   const reviewing = needsConfirming && !editing;
 
   const form = useAppForm({
@@ -136,11 +140,16 @@ export default function MedicalInfoField({
           return (
             <CollapsibleFormCard
               ref={cardRef}
-              anchorId={camperAnchor(camper.id)}
+              anchorId={medicalAnchor(camper.id)}
               title={title}
               statusBadge={
                 needsConfirming && isDefaultValue ? (
-                  <Badge variant="destructive">REVIEW FOR {year}</Badge>
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                  >
+                    REVIEW FOR {year}
+                  </Badge>
                 ) : (
                   <form.StatusBadge schema={medicalInfoSchema} />
                 )
@@ -160,9 +169,9 @@ export default function MedicalInfoField({
                 <CardContent>
                   {reviewing && (
                     <p className="mb-6 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-                      These are the answers saved for {camper.firstName} from a
-                      past summer. Please check they are still correct for
-                      Summer {year}.
+                      These are the answers saved for {camper.firstName} in an
+                      earlier year. Please check they are still correct for
+                      {year} camps.
                     </p>
                   )}
                   <FieldSet
