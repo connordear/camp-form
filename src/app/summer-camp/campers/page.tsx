@@ -19,12 +19,13 @@ export const metadata: Metadata = { title: "Campers" };
  * flow, each saved on its own. Campers are added in the flow, with a camp.
  */
 export default async function CampersPage() {
-  const [{ year }, campers, addresses, medical] = await Promise.all([
-    getRegistrationContext(),
-    getCampers(),
-    getAddresses(),
-    getMedicalInfo(),
-  ]);
+  const [{ year, attendingCamperIds }, campers, addresses, medical] =
+    await Promise.all([
+      getRegistrationContext(),
+      getCampers(),
+      getAddresses(),
+      getMedicalInfo(),
+    ]);
   const family = campers ?? [];
 
   return (
@@ -69,7 +70,11 @@ export default async function CampersPage() {
                   cardMaxWidth="max-w-2xl"
                 />
                 {medicalInfo && (
-                  <MedicalInfoField data={medicalInfo} year={year} />
+                  // Only campers coming this summer are asked to re-confirm.
+                  <MedicalInfoField
+                    data={medicalInfo}
+                    year={attendingCamperIds.includes(camper.id) ? year : null}
+                  />
                 )}
               </section>
             );
