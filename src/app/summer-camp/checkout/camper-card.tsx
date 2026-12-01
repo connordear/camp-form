@@ -90,7 +90,7 @@ function RegistrationRow({
               <span key={step.step}>
                 {i > 0 && ", "}
                 <Link
-                  href={`/registration/${step.step}`}
+                  href={`/summer-camp/${step.step}`}
                   className="underline underline-offset-2 hover:opacity-80"
                 >
                   {step.label}

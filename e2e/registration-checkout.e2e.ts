@@ -32,7 +32,7 @@ test("checkout lists the camp's real dates", async ({ page }) => {
       month: "short",
       day: "numeric",
     });
-  await page.goto("/registration/checkout");
+  await page.goto("/summer-camp/checkout");
   await expect(
     page.getByRole("checkbox", { name: new RegExp(E2E_CAMP_NAME) }),
   ).toHaveAccessibleName(
@@ -45,16 +45,16 @@ test("a camp registration checkout completes and is marked registered", async ({
 }) => {
   test.setTimeout(120_000);
 
-  await page.goto("/registration/checkout");
+  await page.goto("/summer-camp/checkout");
   await expect(
     page.getByRole("checkbox", { name: new RegExp(E2E_CAMP_NAME) }),
   ).toBeChecked();
   await page.getByRole("button", { name: /Go to Checkout/ }).click();
-  await page.waitForURL(/\/registration\/checkout\/payment/);
+  await page.waitForURL(/\/summer-camp\/checkout\/payment/);
 
   await payWithTestCard(page, {
     email: USERS.user.email,
-    returnUrl: /\/registration\/checkout\/payment\/success/,
+    returnUrl: /\/summer-camp\/checkout\/payment\/success/,
   });
 
   // The webhook arrives asynchronously via `stripe listen`.

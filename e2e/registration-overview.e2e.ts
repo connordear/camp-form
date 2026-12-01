@@ -22,7 +22,7 @@ test("a draft from an earlier year neither breaks the overview nor is deleted by
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
-  await page.goto("/registration/overview");
+  await page.goto("/summer-camp/overview");
   // The camper shows, without the old registration's camp.
   await expect(
     page.locator(`input[value="${E2E_CAMPER.firstName}"]`),
@@ -30,6 +30,6 @@ test("a draft from an earlier year neither breaks the overview nor is deleted by
   expect(pageErrors).toEqual([]);
 
   await page.getByRole("button", { name: /Save & Continue/ }).click();
-  await expect(page).toHaveURL(/\/registration\/camper/);
+  await expect(page).toHaveURL(/\/summer-camp\/camper/);
   expect(await registrationExists(registrationId)).toBe(true);
 });

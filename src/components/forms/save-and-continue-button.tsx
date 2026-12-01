@@ -8,12 +8,12 @@ import { useFormRegistryContext } from "@/contexts/form-registry-context";
 import { Button } from "../ui/button";
 
 const navItems = [
-  { href: "/registration/overview", label: "Overview" },
-  { href: "/registration/camper", label: "Camper Info" },
-  { href: "/registration/camp", label: "Camp Info" },
-  { href: "/registration/medical-info", label: "Medical Info" },
-  { href: "/registration/emergency-contact", label: "Emergency Contacts" },
-  { href: "/registration/checkout", label: "Payment" },
+  { href: "/summer-camp/overview", label: "Overview" },
+  { href: "/summer-camp/camper", label: "Camper Info" },
+  { href: "/summer-camp/camp", label: "Camp Info" },
+  { href: "/summer-camp/medical-info", label: "Medical Info" },
+  { href: "/summer-camp/emergency-contact", label: "Emergency Contacts" },
+  { href: "/summer-camp/checkout", label: "Payment" },
 ];
 
 /**
@@ -34,7 +34,7 @@ export function SaveAndContinueButton() {
 
   const currentIndex = navItems.findIndex((item) => item.href === pathname);
   const nextPage = navItems[currentIndex + 1];
-  const isLastFormPage = pathname === "/registration/emergency-contact";
+  const isLastFormPage = pathname === "/summer-camp/emergency-contact";
 
   // Don't show on checkout pages or if there's no next page
   if (pathname.includes("/checkout") || !nextPage) {

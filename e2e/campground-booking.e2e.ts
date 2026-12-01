@@ -105,7 +105,7 @@ test.describe("signed out", () => {
     await page.getByLabel("Email").fill(USERS.user.email);
     await page.getByLabel("Password").fill(USERS.user.password);
     await page.getByRole("button", { name: "Sign In with Email" }).click();
-    await page.waitForURL(/\/registration\/overview/);
+    await page.waitForURL(/\/summer-camp\/overview/);
   });
 });
 

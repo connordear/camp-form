@@ -73,7 +73,7 @@ export async function fetchClientSecret(
     ui_mode: "embedded_page",
     line_items: lineItems,
     mode: "payment",
-    return_url: `${getBaseUrl()}/registration/checkout/payment/success?session_id={CHECKOUT_SESSION_ID}`,
+    return_url: `${getBaseUrl()}/summer-camp/checkout/payment/success?session_id={CHECKOUT_SESSION_ID}`,
     billing_address_collection: "required",
     ...(stripeDiscounts.length > 0 && { discounts: stripeDiscounts }),
     ...(!discounts?.length && { allow_promotion_codes: true }),

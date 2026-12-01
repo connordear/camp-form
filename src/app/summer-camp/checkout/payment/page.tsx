@@ -29,7 +29,7 @@ export default async function PaymentPage({ searchParams }: PaymentPageProps) {
           No valid registrations to pay for.
         </p>
         <Link
-          href="/registration/checkout"
+          href="/summer-camp/checkout"
           className="text-primary hover:underline"
         >
           Back to checkout

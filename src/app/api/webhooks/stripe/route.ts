@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     }
   }
 
-  revalidatePath("/registration");
+  revalidatePath("/summer-camp");
 
   return new Response(null, { status: 200 });
 }

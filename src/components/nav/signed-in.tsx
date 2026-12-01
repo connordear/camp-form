@@ -63,7 +63,7 @@ export default function NavSignedIn({ initialSession }: NavSignedInProps) {
           </NavigationMenuItem>
           <NavigationMenuItem className="hidden sm:block">
             <NavigationMenuLink asChild>
-              <Link href="/registration/overview">Summer Camp</Link>
+              <Link href="/summer-camp/overview">Summer Camp</Link>
             </NavigationMenuLink>
           </NavigationMenuItem>
           <NavigationMenuItem className="hidden sm:block">
@@ -97,7 +97,7 @@ export default function NavSignedIn({ initialSession }: NavSignedInProps) {
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/registration/overview" className="cursor-pointer">
+              <Link href="/summer-camp/overview" className="cursor-pointer">
                 <User className="mr-2 h-4 w-4" />
                 My Registrations
               </Link>

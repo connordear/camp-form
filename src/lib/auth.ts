@@ -39,7 +39,7 @@ export const auth = betterAuth({
     },
     // The verification link returns to the callbackURL passed on each sign-up
     // or sign-in call (see src/lib/redirect.ts). This is only a fallback.
-    callbackURL: "/registration/overview",
+    callbackURL: "/summer-camp/overview",
     autoSignInAfterVerification: true,
   },
   socialProviders: {

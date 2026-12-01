@@ -7,9 +7,7 @@ import {
 
 describe("getSafeRedirect", () => {
   test("accepts same-site paths, with query strings", () => {
-    expect(getSafeRedirect("/registration/camper")).toBe(
-      "/registration/camper",
-    );
+    expect(getSafeRedirect("/summer-camp/camper")).toBe("/summer-camp/camper");
     expect(
       getSafeRedirect("/campground/book?site=abc&checkIn=2027-07-03"),
     ).toBe("/campground/book?site=abc&checkIn=2027-07-03");

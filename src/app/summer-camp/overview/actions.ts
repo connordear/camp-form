@@ -199,7 +199,7 @@ export async function saveRegistrationsForUser(
     }
 
     // Revalidate AFTER the transaction commits
-    revalidatePath("/registration");
+    revalidatePath("/summer-camp");
 
     // 2. Return Fresh Data
     const updatedUser = await tx.query.user.findFirst({

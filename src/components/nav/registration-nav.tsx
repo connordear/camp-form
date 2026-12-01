@@ -15,12 +15,12 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import NavLink from "./nav-link";
 
 const navItems = [
-  { href: "/registration/overview", label: "Overview" },
-  { href: "/registration/camper", label: "Camper Info" },
-  { href: "/registration/camp", label: "Camp Info" },
-  { href: "/registration/medical-info", label: "Medical Info" },
-  { href: "/registration/emergency-contact", label: "Emergency Contacts" },
-  { href: "/registration/checkout", label: "Payment" },
+  { href: "/summer-camp/overview", label: "Overview" },
+  { href: "/summer-camp/camper", label: "Camper Info" },
+  { href: "/summer-camp/camp", label: "Camp Info" },
+  { href: "/summer-camp/medical-info", label: "Medical Info" },
+  { href: "/summer-camp/emergency-contact", label: "Emergency Contacts" },
+  { href: "/summer-camp/checkout", label: "Payment" },
 ];
 
 export default function RegistrationNav() {

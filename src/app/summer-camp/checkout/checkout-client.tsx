@@ -149,7 +149,7 @@ export function CheckoutClient({ campers, year }: CheckoutClientProps) {
     if (appliedDiscountIds) {
       params.set("applied", appliedDiscountIds);
     }
-    router.push(`/registration/checkout/payment?${params.toString()}`);
+    router.push(`/summer-camp/checkout/payment?${params.toString()}`);
   };
 
   const hasCampers = campers.length > 0;
@@ -200,7 +200,7 @@ export function CheckoutClient({ campers, year }: CheckoutClientProps) {
             <p className="text-muted-foreground">
               No registrations found for {year}. Head to the{" "}
               <a
-                href="/registration/overview"
+                href="/summer-camp/overview"
                 className="text-primary underline"
               >
                 Overview

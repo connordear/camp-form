@@ -28,7 +28,7 @@ describe("getAllowedRolesForPath", () => {
   });
 
   test("non-admin paths have no role rule", () => {
-    expect(getAllowedRolesForPath("/registration/overview")).toBeNull();
+    expect(getAllowedRolesForPath("/summer-camp/overview")).toBeNull();
     expect(getAllowedRolesForPath("/campground/book")).toBeNull();
   });
 });

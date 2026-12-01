@@ -1,7 +1,7 @@
 // Where to send someone after they sign in or sign up. Kept free of server
 // imports so the proxy, client pages and unit tests can all use it.
 
-export const DEFAULT_AFTER_SIGN_IN = "/registration/overview";
+export const DEFAULT_AFTER_SIGN_IN = "/summer-camp/overview";
 
 /**
  * Returns `param` if it is a safe same-site path, otherwise `fallback`.
