@@ -25,8 +25,8 @@ type DateRangePickerProps = {
   /** Field name for the end date */
   endDateField: string;
   /**
-   * Keeps the calendar to this one year, for dates that must fall in it.
-   * Overrides fromYear and toYear.
+   * Keeps the calendar to this camp year: all of it, plus the January after
+   * for a camp that runs over New Year. Overrides fromYear and toYear.
    */
   year?: number;
   /** Earliest year in the dropdown (default: 5 years ago) */
@@ -112,7 +112,9 @@ export default function DateRangePicker({
             }
             captionLayout="dropdown"
             startMonth={new Date(fromYear, 0)}
-            endMonth={new Date(toYear, 11)}
+            endMonth={
+              year === undefined ? new Date(toYear, 11) : new Date(year + 1, 0)
+            }
             autoFocus
           />
         </PopoverContent>

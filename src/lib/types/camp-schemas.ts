@@ -16,11 +16,11 @@ export type CampInsertForm = z.infer<typeof campInsertSchema>;
 export type CampUpdateForm = z.infer<typeof campUpdateSchema>;
 
 /**
- * A camp year's dates must both fall in that year. Registration moves on to
- * next summer once every camp in the current year has ended, so a 2026 camp
- * dated into 2027 would hold registration on 2026. Dates are "yyyy-MM-dd",
- * so the year is the first four characters. Empty dates are left to the
- * required-field messages.
+ * A camp year's camps start in that year, and end in it or, for a camp that
+ * runs over New Year, in the January after. Registration moves on to next
+ * summer once every camp in the current year has ended, so a 2026 camp dated
+ * well into 2027 would hold registration on 2026. Dates are "yyyy-MM-dd".
+ * Empty dates are left to the required-field messages.
  */
 function checkCampDates(
   value: { year: number; startDate: string; endDate: string },
@@ -34,11 +34,15 @@ function checkCampDates(
       message: `Camp must start in ${year}`,
     });
   }
-  if (endDate && !endDate.startsWith(`${year}-`)) {
+  if (
+    endDate &&
+    !endDate.startsWith(`${year}-`) &&
+    !endDate.startsWith(`${year + 1}-01-`)
+  ) {
     ctx.addIssue({
       code: "custom",
       path: ["endDate"],
-      message: `Camp must end in ${year}`,
+      message: `Camp must end in ${year} or January ${year + 1}`,
     });
   }
   if (startDate && endDate && endDate < startDate) {

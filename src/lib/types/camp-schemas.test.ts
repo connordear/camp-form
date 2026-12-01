@@ -31,14 +31,26 @@ describe("camp year dates", () => {
     ]);
   });
 
-  test("rejects an end in the next year", () => {
+  test("accepts an end in the January after, for a camp over New Year", () => {
     const result = campYearInsertSchema.safeParse({
       ...campYear,
       year: 2026,
       startDate: "2026-12-29",
       endDate: "2027-01-02",
     });
-    expect(dateErrors(result)).toEqual([["endDate", "Camp must end in 2026"]]);
+    expect(result.success).toBe(true);
+  });
+
+  test("rejects an end past the January after", () => {
+    const result = campYearInsertSchema.safeParse({
+      ...campYear,
+      year: 2026,
+      startDate: "2026-12-29",
+      endDate: "2027-02-01",
+    });
+    expect(dateErrors(result)).toEqual([
+      ["endDate", "Camp must end in 2026 or January 2027"],
+    ]);
   });
 
   test("rejects an end before the start", () => {
@@ -59,7 +71,7 @@ describe("camp year dates", () => {
       year: 2026,
       capacity: null,
       startDate: "2027-01-07",
-      endDate: "2027-01-23",
+      endDate: "2027-02-23",
       prices: [{ name: "Full", price: 100, isDayPrice: false }],
     });
     expect(result.success).toBe(false);
