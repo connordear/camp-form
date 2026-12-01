@@ -121,11 +121,11 @@ export default function OverviewForm({
     <>
       <Card className="flex-1 max-w-xl m-auto">
         <CardHeader>
-          <CardTitle>Who's coming to camp in {year}?</CardTitle>
+          <CardTitle>Who's coming to camp this summer?</CardTitle>
           <CardDescription className="flex flex-col gap-3 mt-1">
             <p>
-              Add each camper and choose their {year} camps. You can work on
-              several campers and camps at once.
+              Add each camper and choose their camps. You can work on several
+              campers and camps at once.
             </p>
             <p>
               Addresses, medical info and emergency contacts are saved with your

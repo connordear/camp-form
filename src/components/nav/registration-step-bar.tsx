@@ -21,8 +21,6 @@ import {
 import { cn } from "@/lib/utils";
 
 type RegistrationStepBarProps = {
-  /** The camp year the flow registers for. */
-  year: number;
   progress: WizardProgress;
 };
 
@@ -134,7 +132,6 @@ function StepMarker({
  * a row of six on wide screens, a "Step 3 of 6" menu on phones.
  */
 export default function RegistrationStepBar({
-  year,
   progress,
 }: RegistrationStepBarProps) {
   const pathname = usePathname();
@@ -154,7 +151,7 @@ export default function RegistrationStepBar({
   const currentStep = steps[stepIndex];
   const mobileLabel = currentStep
     ? `Step ${currentStep.number} of ${steps.length} · ${currentStep.label}`
-    : `${year} camps`;
+    : "Registration steps";
 
   return (
     <nav aria-label="Registration steps" className="mb-6">
@@ -172,7 +169,7 @@ export default function RegistrationStepBar({
             className="w-[var(--radix-dropdown-menu-trigger-width)]"
           >
             <DropdownMenuLabel className="text-xs uppercase tracking-wide text-muted-foreground">
-              {year} camps
+              Steps
             </DropdownMenuLabel>
             {steps.map((s) => (
               <DropdownMenuItem key={s.step} asChild>

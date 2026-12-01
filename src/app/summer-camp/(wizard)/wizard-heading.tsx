@@ -4,16 +4,16 @@ import { usePathname } from "next/navigation";
 import { REGISTRATION_STEPS, stepIndexForPath } from "@/lib/registration-steps";
 
 /**
- * The current step's name, with the camp year it registers for. The step
- * bar above already says which step of six this is.
+ * The registration flow's title, above the step bar and in line with it, so
+ * the year reads as covering every step. The step bar already shows the
+ * current step, so its name is only spelled out for screen readers.
  */
 export function WizardHeading({ year }: { year: number }) {
   const step = REGISTRATION_STEPS[stepIndexForPath(usePathname())];
-  if (!step) return null;
   return (
-    <div className="mx-auto mb-4 max-w-xl">
-      <p className="text-sm font-medium text-muted-foreground">{year} camps</p>
-      <h1 className="text-2xl font-bold">{step.label}</h1>
-    </div>
+    <header className="mb-4">
+      <h1 className="text-xl font-bold md:text-2xl">{year} summer camp registration</h1>
+      {step && <h2 className="sr-only">{step.label}</h2>}
+    </header>
   );
 }
