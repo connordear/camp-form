@@ -80,9 +80,11 @@ export const OverviewFieldGroup = withFieldGroup({
       (c) => !camper?.registrations.some((r) => r.campId === c.id),
     );
 
-    const selectableCamps = validCamps.filter(
-      (c) => !isWithinDays(c.startDate, 5),
-    );
+    // A camp opens for sign-up once it has a price (a registration needs
+    // one) and closes 5 days before it starts.
+    const isClosed = (c: Camp) =>
+      c.prices.length === 0 || isWithinDays(c.startDate, 5);
+    const selectableCamps = validCamps.filter((c) => !isClosed(c));
 
     return (
       <FieldSet className="flex flex-col gap-3 w-full min-w-0">
@@ -183,7 +185,7 @@ export const OverviewFieldGroup = withFieldGroup({
                               const campOptions = validCamps.map((c) => ({
                                 value: c.id,
                                 name: `${c.name} (${formatDateRange(c.startDate, c.endDate)})`,
-                                disabled: isWithinDays(c.startDate, 5),
+                                disabled: isClosed(c),
                               }));
                               if (itemField.state.value) {
                                 const c = campLookup[itemField.state.value];
@@ -192,9 +194,7 @@ export const OverviewFieldGroup = withFieldGroup({
                                   name: c
                                     ? `${c.name} (${formatDateRange(c.startDate, c.endDate)})`
                                     : "Unknown Camp",
-                                  disabled: c
-                                    ? isWithinDays(c.startDate, 5)
-                                    : true,
+                                  disabled: c ? isClosed(c) : true,
                                 });
                               }
                               return (
