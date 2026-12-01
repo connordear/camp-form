@@ -435,7 +435,9 @@ export function CampForm({ camp, year }: CampFormProps) {
                                   <field.WithErrors>
                                     <Input
                                       placeholder="e.g. Full Week"
-                                      value={field.state.value}
+                                      // A removed row renders once more before
+                                      // it unmounts, with its value gone.
+                                      value={field.state.value ?? ""}
                                       onChange={(e) =>
                                         field.handleChange(e.target.value)
                                       }
@@ -460,7 +462,7 @@ export function CampForm({ camp, year }: CampFormProps) {
                                     step="0.01"
                                     placeholder="0.00"
                                     value={formatPriceForDisplay(
-                                      field.state.value,
+                                      field.state.value ?? 0,
                                     )}
                                     onChange={(e) =>
                                       field.handleChange(
@@ -483,7 +485,7 @@ export function CampForm({ camp, year }: CampFormProps) {
                                   </FieldLabel>
                                   <div className="flex items-center h-9">
                                     <Switch
-                                      checked={field.state.value}
+                                      checked={field.state.value ?? false}
                                       onCheckedChange={(checked) =>
                                         field.handleChange(checked)
                                       }
