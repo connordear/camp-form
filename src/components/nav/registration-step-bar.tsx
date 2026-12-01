@@ -92,7 +92,8 @@ function StepMarker({
         className={cn(
           base,
           "border-green-600 bg-green-600 text-white",
-          active && "ring-2 ring-green-600/40 ring-offset-2 ring-offset-background",
+          active &&
+            "ring-2 ring-green-600/40 ring-offset-2 ring-offset-background",
         )}
       >
         <CheckIcon className="size-3.5" aria-hidden />

@@ -62,26 +62,6 @@ export async function getRegistrationDetailsForUser(
   });
 }
 
-/**
- * Campers with a paid or refunded registration in any year. Their records
- * back a payment, so the family cannot delete them.
- */
-export async function getCamperIdsWithHistory(
-  userId: string,
-): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ id: campers.id })
-    .from(campers)
-    .innerJoin(registrations, eq(registrations.camperId, campers.id))
-    .where(
-      and(
-        eq(campers.userId, userId),
-        inArray(registrations.status, ["registered", "refunded"]),
-      ),
-    );
-  return rows.map((r) => r.id);
-}
-
 export type RegistrationHistoryItem = {
   id: string;
   year: number;
