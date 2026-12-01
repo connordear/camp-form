@@ -170,7 +170,7 @@ export default function MedicalInfoField({
                   {reviewing && (
                     <p className="mb-6 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
                       These are the answers saved for {camper.firstName} in an
-                      earlier year. Please check they are still correct for
+                      earlier year. Please check they are still correct for{" "}
                       {year} camps.
                     </p>
                   )}
