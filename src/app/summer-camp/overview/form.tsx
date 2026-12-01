@@ -25,9 +25,15 @@ import useOverviewAutoSave, {
 type RegistrationFormProps = {
   user: CampFormUser;
   camps: Camp[];
+  /** Campers with a paid or refunded registration in any year: never deletable. */
+  paidCamperIds: string[];
 };
 
-export default function OverviewForm({ user, camps }: RegistrationFormProps) {
+export default function OverviewForm({
+  user,
+  camps,
+  paidCamperIds,
+}: RegistrationFormProps) {
   const form = useAppForm({
     defaultValues: {
       campers: saveCampersSchema.parse(user.campers),
@@ -93,6 +99,7 @@ export default function OverviewForm({ user, camps }: RegistrationFormProps) {
                       form={form}
                       camps={camps}
                       fields={`campers[${i}]`}
+                      canRemove={!paidCamperIds.includes(camper.id)}
                       onRemove={() => field.removeValue(i)}
                     />
                   ))}

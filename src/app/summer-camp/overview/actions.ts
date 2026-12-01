@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import z from "zod";
 import { requireAuth } from "@/lib/auth-helpers";
@@ -63,13 +63,36 @@ export async function getCampsForYear(year: number): Promise<Camp[]> {
   return z.array(campSchema).parse(Object.values(result));
 }
 
-export async function getRegistrations(
-  year: number | null,
-): Promise<CampFormUser | undefined> {
+/**
+ * The user's campers that have a paid or refunded registration in any year.
+ * Deleting a camper cascades to its registrations, so these must be kept.
+ */
+async function getPaidCamperIds(
+  executor: Pick<typeof db, "selectDistinct">,
+  userId: string,
+): Promise<string[]> {
+  const rows = await executor
+    .selectDistinct({ id: campers.id })
+    .from(campers)
+    .innerJoin(registrations, eq(registrations.camperId, campers.id))
+    .where(and(eq(campers.userId, userId), ne(registrations.status, "draft")));
+  return rows.map((r) => r.id);
+}
+
+export async function getRegistrations(year: number | null): Promise<
+  | {
+      user: CampFormUser;
+      paidCamperIds: string[];
+    }
+  | undefined
+> {
   const session = await requireAuth();
   const userId = session.user.id;
 
-  const res = await getRegistrationsForUser(userId, year);
+  const [res, paidCamperIds] = await Promise.all([
+    getRegistrationsForUser(userId, year),
+    getPaidCamperIds(db, userId),
+  ]);
 
   if (!res) {
     // User doesn't exist yet in our DB - this shouldn't happen with Better Auth
@@ -77,7 +100,7 @@ export async function getRegistrations(
     return undefined;
   }
 
-  return res;
+  return { user: res, paidCamperIds };
 }
 
 export async function saveRegistrationsForUser(
@@ -104,21 +127,33 @@ export async function saveRegistrationsForUser(
 
     // --- PROCESS CAMPERS ---
     for (const camper of campersData) {
-      const { registrations: camperRegistrations, ...camperData } = camper;
+      // Ownership and timestamps are the server's to set, never the client's.
+      const {
+        registrations: camperRegistrations,
+        userId: _userId,
+        createdAt: _createdAt,
+        updatedAt: _updatedAt,
+        ...camperData
+      } = camper;
 
       // A. Unified Upsert for Camper
       // Since 'id' is always a valid CUID, we just try to insert it.
-      // If it collides (already exists), we update it.
-      await tx
+      // If it collides (already exists), we update it, but only if this user
+      // owns it: a camper id from another family must not be taken over.
+      const [ownedCamper] = await tx
         .insert(campers)
         .values({
           ...camperData,
-          userId: userData.id, // Ensure ownership
+          userId: userData.id,
         })
         .onConflictDoUpdate({
           target: campers.id,
-          set: camperData,
-        });
+          set: { ...camperData, updatedAt: new Date() },
+          setWhere: eq(campers.userId, userData.id),
+        })
+        .returning({ id: campers.id });
+
+      if (!ownedCamper) throw new Error("Camper not found");
 
       activeCamperIds.push(camperData.id);
 
@@ -127,32 +162,37 @@ export async function saveRegistrationsForUser(
 
       if (camperRegistrations && year !== null) {
         for (const reg of camperRegistrations) {
-          const { ...regData } = reg;
+          // Families only pick a camp, a price and a number of days. Status,
+          // payment and refund fields are set by checkout and admins, so a
+          // new registration always starts as a draft for the upcoming year.
+          const regData = {
+            campId: reg.campId,
+            priceId: reg.priceId,
+            numDays: reg.numDays ?? null,
+          };
 
           // B. Unified Upsert for Registration
+          // Only this camper's drafts can be edited; paid and refunded rows
+          // (and other campers' rows) are left as they are.
           await tx
             .insert(registrations)
             .values({
               ...regData,
+              id: reg.id,
               camperId: camperData.id,
+              campYear: year,
+              status: "draft",
             })
             .onConflictDoUpdate({
               target: registrations.id,
-              set: {
-                ...regData,
-                // OPTIONAL: "Smart" protection.
-                // If the existing row in DB is NOT draft, ignore the incoming campId change.
-                // This replaces your old 'if status === draft' logic with SQL-level safety.
-                campId: sql`
-                  CASE 
-                    WHEN registrations.status = 'draft' THEN ${regData.campId} 
-                    ELSE registrations.camp_id 
-                  END
-                `,
-              },
+              set: { ...regData, updatedAt: new Date() },
+              setWhere: and(
+                eq(registrations.camperId, camperData.id),
+                eq(registrations.status, "draft"),
+              ),
             });
 
-          activeRegIds.push(regData.id);
+          activeRegIds.push(reg.id);
         }
 
         // C. Delete removed drafts
@@ -184,18 +224,38 @@ export async function saveRegistrationsForUser(
     }
 
     // --- CLEANUP DELETED CAMPERS ---
-    if (activeCamperIds.length > 0) {
+    // The form only shows this year's registrations, so a camper can look
+    // draft-only there while holding paid registrations from other years.
+    // Deleting it would cascade to those, so refuse.
+    const removedCamperIds = (
+      await tx
+        .select({ id: campers.id })
+        .from(campers)
+        .where(
+          and(
+            eq(campers.userId, userData.id),
+            activeCamperIds.length > 0
+              ? notInArray(campers.id, activeCamperIds)
+              : undefined,
+          ),
+        )
+    ).map((c) => c.id);
+
+    if (removedCamperIds.length > 0) {
+      const paidCamperIds = new Set(await getPaidCamperIds(tx, userData.id));
+      if (removedCamperIds.some((id) => paidCamperIds.has(id))) {
+        throw new Error(
+          "A camper with paid registrations can't be deleted. Please contact us for help.",
+        );
+      }
       await tx
         .delete(campers)
         .where(
           and(
             eq(campers.userId, userData.id),
-            notInArray(campers.id, activeCamperIds),
+            inArray(campers.id, removedCamperIds),
           ),
         );
-    } else if (campersData.length === 0) {
-      // Edge case: User deleted ALL campers
-      await tx.delete(campers).where(eq(campers.userId, userData.id));
     }
 
     // Revalidate AFTER the transaction commits

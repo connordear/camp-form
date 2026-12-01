@@ -7,11 +7,17 @@ export default async function OverviewPage() {
   // means next summer, not the calendar year. Camps and registrations both
   // come from that year so every registration has its camp in the list.
   const year = await getUpcomingCampYear();
-  const [camps, user] = await Promise.all([
+  const [camps, registrations] = await Promise.all([
     year === null ? [] : getCampsForYear(year),
     getRegistrations(year),
   ]);
-  if (!user) return "Not Found";
+  if (!registrations) return "Not Found";
 
-  return <OverviewForm camps={camps} user={user} />;
+  return (
+    <OverviewForm
+      camps={camps}
+      user={registrations.user}
+      paidCamperIds={registrations.paidCamperIds}
+    />
+  );
 }

@@ -43,13 +43,16 @@ export const OverviewFieldGroup = withFieldGroup({
   defaultValues: defaultCamperValues,
   props: {
     camps: [] as Camp[],
+    canRemove: true,
     onRemove: () => {},
   },
-  render: ({ group, camps, onRemove }) => {
+  render: ({ group, camps, canRemove, onRemove }) => {
     const camper = group.state.values;
-    const hasOnlyDrafts = group.state.values?.registrations.every(
-      (r) => r.status === "draft",
-    );
+    // Registrations here are this year's only; canRemove also covers
+    // paid registrations from other years.
+    const hasOnlyDrafts =
+      canRemove &&
+      group.state.values?.registrations.every((r) => r.status === "draft");
     const campLookup = useMemo(
       () =>
         camps.reduce(
