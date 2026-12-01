@@ -74,7 +74,7 @@ export function YearSelector({
 
   const handleAddYear = () => {
     const parsed = parseInt(newYear, 10);
-    if (!isNaN(parsed) && parsed >= 2000 && parsed <= 2100) {
+    if (!Number.isNaN(parsed) && parsed >= 2000 && parsed <= 2100) {
       navigateToYear(parsed);
       setIsAddYearOpen(false);
     }

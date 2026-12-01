@@ -1,8 +1,7 @@
 import { Resend } from "resend";
+import { requireEnv } from "@/lib/env";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
-
-const EMAIL_FROM = process.env.EMAIL_FROM;
 
 interface SendEmailOptions {
   to: string;
@@ -13,7 +12,7 @@ interface SendEmailOptions {
 
 export async function sendEmail({ to, subject, text, html }: SendEmailOptions) {
   return await resend.emails.send({
-    from: EMAIL_FROM!,
+    from: requireEnv("EMAIL_FROM"),
     to,
     subject,
     text,

@@ -96,7 +96,7 @@ export function adminAction<T, R>(
     const session = await getSession();
 
     // Check strict admin role
-    if (!session || session.user.role !== "admin") {
+    if (session?.user.role !== "admin") {
       throw new Error("Unauthorized: Admin access required");
     }
 
@@ -142,7 +142,7 @@ export function adminOnlyAction<T, R>(
 ): ServerAction<T, R> {
   return async (data: T): Promise<R> => {
     const session = await getSession();
-    if (!session || session.user.role !== "admin") {
+    if (session?.user.role !== "admin") {
       throw new Error("Unauthorized: Admin-only access required");
     }
     return action(data);

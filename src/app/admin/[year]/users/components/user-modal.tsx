@@ -78,7 +78,7 @@ export function UserModal({ user, onClose, year }: UserModalProps) {
           description: result.error,
         });
       }
-    } catch (error) {
+    } catch {
       toast.error("Error", {
         description: "Failed to update role. Please try again.",
       });

@@ -10,6 +10,7 @@ const globalForDb = globalThis as unknown as {
 
 const client =
   globalForDb.postgresClient ??
+  // biome-ignore lint/style/noNonNullAssertion: read at import time; throwing here would break `next build` where the var isn't set
   postgres(process.env.DATABASE_URL!, { prepare: false });
 
 if (process.env.NODE_ENV !== "production") {

@@ -562,10 +562,14 @@ export function RegistrationModal({
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">
+                      <label
+                        htmlFor="refund-reason"
+                        className="text-sm font-medium"
+                      >
                         Reason for refund
                       </label>
                       <Textarea
+                        id="refund-reason"
                         placeholder="Enter reason for refund..."
                         value={refundReason}
                         onChange={(e) => setRefundReason(e.target.value)}

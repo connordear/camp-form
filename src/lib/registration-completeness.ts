@@ -90,8 +90,7 @@ export function validateMedicalInfoStep(
   year: number,
 ): boolean {
   return !!(
-    medicalInfo &&
-    medicalInfo.healthCareNumber?.trim() &&
+    medicalInfo?.healthCareNumber?.trim() &&
     medicalInfo.familyDoctor?.trim() &&
     medicalInfo.doctorPhone?.trim() &&
     medicalInfo.confirmedForYear === year

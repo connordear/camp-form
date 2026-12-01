@@ -60,21 +60,6 @@ const baseMedicalInfoSchema = createSelectSchema(medicalInfo);
 const baseEmergencyContactSchema = createSelectSchema(emergencyContacts);
 const baseRegistrationDetailsSchema = createSelectSchema(registrationDetails);
 
-// Full camper schema with address
-const camperFullSchema = baseCamperSchema.pick({
-  id: true,
-  firstName: true,
-  lastName: true,
-  userId: true,
-  dateOfBirth: true,
-  gender: true,
-  shirtSize: true,
-  swimmingLevel: true,
-  hasBeenToCamp: true,
-  arePhotosAllowed: true,
-  dietaryRestrictions: true,
-});
-
 const addressSelectSchema = baseAddressSchema.pick({
   addressLine1: true,
   addressLine2: true,

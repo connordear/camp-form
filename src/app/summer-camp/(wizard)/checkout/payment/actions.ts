@@ -2,6 +2,7 @@
 import type Stripe from "stripe";
 import { siteConfig } from "@/config/site";
 import { requireAuth } from "@/lib/auth-helpers";
+import { requireEnv } from "@/lib/env";
 import { getRedeemableCouponId } from "@/lib/services/discount-coupon-service";
 import { getDiscountsByIds } from "@/lib/services/discount-service";
 import { getUpcomingCampYear } from "@/lib/services/home-service";
@@ -9,13 +10,6 @@ import { getCheckoutCampers } from "@/lib/services/registration-progress";
 import { getRegistrationsByIds } from "@/lib/services/registration-service";
 import { stripe } from "@/lib/stripe";
 import { getBaseUrl } from "@/lib/utils";
-
-// Define your color palettes here
-const THEMES = {
-  dark: {
-    border: "rounded",
-  },
-};
 
 export async function fetchClientSecret(
   registrationIds?: string[],
@@ -68,7 +62,7 @@ export async function fetchClientSecret(
             },
           },
           quantity: reg.numDays && reg.price.isDayPrice ? reg.numDays : 1,
-          tax_rates: [process.env.TAX_RATE!],
+          tax_rates: [requireEnv("TAX_RATE")],
         });
       },
     );

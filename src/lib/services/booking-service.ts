@@ -23,6 +23,7 @@ import {
 } from "@/lib/campground/policy";
 import { db } from "@/lib/data/db";
 import { bookingNights, bookings, campsites } from "@/lib/data/schema";
+import { requireEnv } from "@/lib/env";
 import {
   type Campsite,
   getActiveSites,
@@ -239,7 +240,7 @@ export async function createHold(
     .select()
     .from(campsites)
     .where(eq(campsites.id, input.siteId));
-  if (!site || !site.isActive) {
+  if (!site?.isActive) {
     throw new BookingError("That site is not available for booking.");
   }
 
@@ -338,7 +339,7 @@ export async function createHold(
             },
           },
           quantity: 1,
-          tax_rates: [process.env.TAX_RATE!],
+          tax_rates: [requireEnv("TAX_RATE")],
         },
       ],
       metadata,

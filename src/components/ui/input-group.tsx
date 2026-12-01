@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: shadcn uses a div group; a fieldset would bring its own border and min-width
     <div
       data-slot="input-group"
       role="group"
@@ -62,6 +63,8 @@ function InputGroupAddon({
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof inputGroupAddonVariants>) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: shadcn uses a div group; a fieldset would bring its own border and min-width
+    // biome-ignore lint/a11y/useKeyWithClickEvents: clicking the addon is a mouse shortcut to focus the input, which keyboards reach directly
     <div
       role="group"
       data-slot="input-group-addon"
@@ -163,7 +166,7 @@ export {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupText,
   InputGroupInput,
+  InputGroupText,
   InputGroupTextarea,
 };

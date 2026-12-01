@@ -16,7 +16,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
-    sendResetPassword: async ({ user, url, token }) => {
+    sendResetPassword: async ({ user, url }) => {
       void sendEmail({
         to: user.email,
         subject: "Reset Your Password",
@@ -44,7 +44,9 @@ export const auth = betterAuth({
   },
   socialProviders: {
     google: {
+      // biome-ignore lint/style/noNonNullAssertion: read at import time; throwing here would break `next build` where the var isn't set
       clientId: process.env.GOOGLE_CLIENT_ID!,
+      // biome-ignore lint/style/noNonNullAssertion: as above
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
     },
   },

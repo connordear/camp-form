@@ -30,7 +30,7 @@ export const getUsersForAdmin = adminAction(
       conditions.push(eq(user.role, role as UserRole));
     }
 
-    if (search && search.trim()) {
+    if (search?.trim()) {
       const searchPattern = `%${search.trim()}%`;
       conditions.push(
         or(ilike(user.name, searchPattern), ilike(user.email, searchPattern)),
