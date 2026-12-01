@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import z from "zod";
 import { requireAuth } from "@/lib/auth-helpers";
+import { isCampClosed } from "@/lib/camp-signup";
 import { db } from "@/lib/data/db";
 import {
   campers,
@@ -103,6 +104,58 @@ export async function getRegistrations(year: number | null): Promise<
   return { user: res, paidCamperIds };
 }
 
+/**
+ * The form only offers camps still open for sign-up, and only their own
+ * prices, but the registrations arrive from the client. Refuse a new draft,
+ * or a draft moved to another camp or price, unless the camp is open this
+ * year and the price is one of its own. Drafts saved earlier for a camp that
+ * has since closed are left alone, so the rest of the form still saves.
+ */
+async function assertCampsOpen(
+  campersData: {
+    registrations?: { id: string; campId: string; priceId: string }[];
+  }[],
+  year: number,
+) {
+  const regs = campersData.flatMap((c) => c.registrations ?? []);
+  if (regs.length === 0) return;
+
+  const [camps, saved] = await Promise.all([
+    getCampsForYear(year),
+    db
+      .select({
+        id: registrations.id,
+        campId: registrations.campId,
+        priceId: registrations.priceId,
+      })
+      .from(registrations)
+      .where(
+        inArray(
+          registrations.id,
+          regs.map((r) => r.id),
+        ),
+      ),
+  ]);
+  const campById = new Map(camps.map((c) => [c.id, c]));
+  const savedById = new Map(saved.map((r) => [r.id, r]));
+
+  for (const reg of regs) {
+    const before = savedById.get(reg.id);
+    if (before?.campId === reg.campId && before.priceId === reg.priceId) {
+      continue;
+    }
+    const camp = campById.get(reg.campId);
+    if (!camp || isCampClosed(camp)) {
+      throw new Error(
+        `${camp?.name ?? "That camp"} is closed for sign-up. Please choose another camp.`,
+      );
+    }
+    if (!camp.prices.some((p) => p.id === reg.priceId)) {
+      throw new Error(`Please choose a price for ${camp.name}.`);
+    }
+  }
+}
+
 export async function saveRegistrationsForUser(
   rawCampersData: unknown,
 ): Promise<CampFormUser> {
@@ -113,6 +166,7 @@ export async function saveRegistrationsForUser(
   // The form only holds this year's registrations, so only this year's
   // drafts can have been removed from it.
   const year = await getUpcomingCampYear();
+  if (year !== null) await assertCampsOpen(campersData, year);
 
   return await db.transaction(async (tx) => {
     // 1. Get User

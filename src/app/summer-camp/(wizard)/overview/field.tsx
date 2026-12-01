@@ -20,19 +20,12 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { withFieldGroup } from "@/hooks/use-camp-form";
-import { campgroundToday, daysUntil } from "@/lib/campground/dates";
+import { isCampClosed } from "@/lib/camp-signup";
 import type { Camp } from "@/lib/types/common-types";
 import { formatDateRange, getDaysBetweenDates } from "@/lib/utils";
 import type { Camper } from "./schema";
 
-// Counts calendar days at camp, so the cutoff falls at midnight there.
-const isWithinDays = (dateStr: string, days: number) =>
-  daysUntil(dateStr, campgroundToday()) <= days;
-
-// A camp opens for sign-up once it has a price (a registration needs one)
-// and closes 5 days before it starts.
-const isClosed = (c: Camp) =>
-  c.prices.length === 0 || isWithinDays(c.startDate, 5);
+const isClosed = (c: Camp) => isCampClosed(c);
 
 /** Camps that can still be picked: not chosen yet and open for sign-up. */
 export function selectableCampsFor(
