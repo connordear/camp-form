@@ -443,6 +443,11 @@ export const CAMPSITE_FEATURES = [
 ] as const;
 export type CampsiteFeature = (typeof CAMPSITE_FEATURES)[number];
 
+// "site": one party per night. "area": a shared space (the tent area) that
+// takes up to `capacity` bookings a night, each on its own numbered spot.
+export const CAMPSITE_KINDS = ["site", "area"] as const;
+export type CampsiteKind = (typeof CAMPSITE_KINDS)[number];
+
 export const BOOKING_STATUSES = [
   "pending",
   "confirmed",
@@ -461,23 +466,63 @@ export const DEFAULT_CANCELLATION_TIERS: CancellationTier[] = [
   { minDaysBefore: 1, refundPercent: 50 },
 ];
 
-export const campsites = pgTable("campsites", {
+export const campsites = pgTable(
+  "campsites",
+  {
+    id: id(),
+    name: text().notNull(),
+    kind: text({ enum: CAMPSITE_KINDS }).notNull().default("site"),
+    // Bookings a night: always 1 for a site, the number of spots for an area.
+    capacity: integer().notNull().default(1),
+    features: text()
+      .array()
+      .$type<CampsiteFeature[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    nightlyRate: integer("nightly_rate").notNull(), // cents, before tax
+    maxOccupancy: integer("max_occupancy").notNull().default(6),
+    // Longest trailer or RV the site fits, in feet. Null means not given.
+    maxTrailerLength: integer("max_trailer_length"),
+    description: text(),
+    // Marker position on the site map, as a percentage of the map image
+    // (0-100 from the left and from the top). Null means not placed yet.
+    mapX: real("map_x"),
+    mapY: real("map_y"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    // Names identify a site to admins (duplicate, typed-name delete), so
+    // they are unique ignoring case and surrounding spaces.
+    uniqueIndex("campsites_name_unique").on(sql`lower(trim(${t.name}))`),
+  ],
+);
+
+// Shared facilities drawn on the site map for guests to find their way.
+// Not bookable; there can be several of a kind (two washrooms, say).
+export const AMENITY_KINDS = [
+  "washroom",
+  "showers",
+  "picnic",
+  "water",
+  "fire_pit",
+  "garbage",
+  "parking",
+  "office",
+  "beach",
+  "boat_launch",
+] as const;
+export type AmenityKind = (typeof AMENITY_KINDS)[number];
+
+export const campgroundAmenities = pgTable("campground_amenities", {
   id: id(),
-  name: text().notNull(),
-  features: text()
-    .array()
-    .$type<CampsiteFeature[]>()
-    .notNull()
-    .default(sql`'{}'::text[]`),
-  nightlyRate: integer("nightly_rate").notNull(), // cents, before tax
-  maxOccupancy: integer("max_occupancy").notNull().default(6),
-  description: text(),
-  // Marker position on the site map, as a percentage of the map image
-  // (0-100 from the left and from the top). Null means not placed yet.
-  mapX: real("map_x"),
-  mapY: real("map_y"),
-  sortOrder: integer("sort_order").notNull().default(0),
-  isActive: boolean("is_active").notNull().default(true),
+  kind: text({ enum: AMENITY_KINDS }).notNull(),
+  // Optional name shown instead of the kind's, e.g. "North washroom".
+  label: text(),
+  // Percent of the map image, like campsites.mapX/mapY.
+  mapX: real("map_x").notNull(),
+  mapY: real("map_y").notNull(),
   ...timestamps,
 });
 
@@ -540,7 +585,8 @@ export const bookings = pgTable(
   ],
 );
 
-// One row per site per occupied night. The primary key is what prevents double booking.
+// One row per site per occupied night (per spot, on an area). The primary key
+// is what prevents double booking.
 export const bookingNights = pgTable(
   "booking_nights",
   {
@@ -553,9 +599,12 @@ export const bookingNights = pgTable(
     }),
     price: integer().notNull().default(0), // nightly rate charged for this night
     blockReason: text("block_reason"), // set when an admin blocks the night, bookingId null
+    // Which spot of an area the booking has that night (see claimNights).
+    // Always 0 on a site; a block on an area uses AREA_BLOCK_SLOT.
+    slot: integer().notNull().default(0),
   },
   (t) => [
-    primaryKey({ columns: [t.siteId, t.night] }),
+    primaryKey({ columns: [t.siteId, t.night, t.slot] }),
     index().on(t.bookingId),
   ],
 );

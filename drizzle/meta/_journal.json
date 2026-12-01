@@ -43,6 +43,34 @@
       "when": 1794421554422,
       "tag": "0005_timestamps_with_time_zone",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794454467450,
+      "tag": "0006_campsite_unique_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794932698281,
+      "tag": "0007_campsite_trailer_length",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794933325951,
+      "tag": "0008_campsite_areas",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794970016577,
+      "tag": "0009_campground_amenities",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { NumberInput } from "@/components/forms/number-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,13 +20,21 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAppForm } from "@/hooks/use-camp-form";
 import { dollarsToCents } from "@/lib/campground/money";
-import { CAMPSITE_FEATURES, type CampsiteFeature } from "@/lib/data/schema";
+import {
+  CAMPSITE_FEATURES,
+  type CampsiteFeature,
+  type CampsiteKind,
+} from "@/lib/data/schema";
 import type { Campsite } from "@/lib/services/campground-service";
 import {
   CAMPSITE_FEATURE_LABELS,
   campsiteFormSchema,
 } from "@/lib/types/campground-schemas";
+import { cn } from "@/lib/utils";
 import { createSite, updateSite } from "../actions";
+
+/** Where a new shared area starts; the admin can change it. */
+const DEFAULT_AREA_SPOTS = 50;
 
 interface SiteDialogProps {
   /** If provided, the dialog edits this site. Otherwise it creates one. */
@@ -58,6 +67,9 @@ export function SiteDialog({
       features: (site?.features ?? []) as CampsiteFeature[],
       nightlyRate: site?.nightlyRate ?? Number.NaN,
       maxOccupancy: site?.maxOccupancy ?? 6,
+      maxTrailerLength: site?.maxTrailerLength ?? (null as number | null),
+      kind: (site?.kind ?? "site") as CampsiteKind,
+      capacity: site?.capacity ?? 1,
       description: site?.description ?? (null as string | null),
       sortOrder: site?.sortOrder ?? defaultSortOrder,
       isActive: site?.isActive ?? true,
@@ -70,23 +82,23 @@ export function SiteDialog({
         isEditMode ? "Saving site..." : "Creating site...",
       );
       try {
+        const result = isEditMode
+          ? await updateSite({ ...value, id: site.id })
+          : await createSite(value);
+        if (!result.ok) {
+          toast.error(result.error, { id: toastId });
+          return;
+        }
         if (isEditMode) {
-          await updateSite({ ...value, id: site.id });
           toast.success("Site saved", { id: toastId });
         } else {
-          await createSite(value);
           toast.success("Site created", { id: toastId });
           formApi.reset();
           setRateText("");
         }
         setIsOpen(false);
-      } catch (err) {
-        toast.error(
-          err instanceof Error ? err.message : "Failed to save site",
-          {
-            id: toastId,
-          },
-        );
+      } catch {
+        toast.error("Failed to save site", { id: toastId });
       }
     },
   });
@@ -132,6 +144,61 @@ export function SiteDialog({
                   )}
                 </form.AppField>
 
+                <form.AppField name="kind">
+                  {(field) => (
+                    <fieldset>
+                      <legend className="text-sm font-medium mb-2">Type</legend>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ["site", "Site", "One party a night"],
+                            [
+                              "area",
+                              "Shared area",
+                              "Many parties a night, e.g. tents",
+                            ],
+                          ] as const
+                        ).map(([value, title, hint]) => {
+                          const on = field.state.value === value;
+                          return (
+                            <Button
+                              key={value}
+                              type="button"
+                              variant={on ? "default" : "outline"}
+                              aria-pressed={on}
+                              className="h-auto flex-col items-start gap-0.5 py-2 text-left whitespace-normal"
+                              onClick={() => {
+                                field.handleChange(value);
+                                // A new area starts with room for some tents.
+                                if (
+                                  value === "area" &&
+                                  form.getFieldValue("capacity") <= 1
+                                )
+                                  form.setFieldValue(
+                                    "capacity",
+                                    DEFAULT_AREA_SPOTS,
+                                  );
+                              }}
+                            >
+                              <span>{title}</span>
+                              <span
+                                className={cn(
+                                  "text-xs font-normal",
+                                  on
+                                    ? "text-primary-foreground/80"
+                                    : "text-muted-foreground",
+                                )}
+                              >
+                                {hint}
+                              </span>
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  )}
+                </form.AppField>
+
                 <div className="grid grid-cols-2 gap-4">
                   <form.AppField name="nightlyRate">
                     {(field) => (
@@ -162,21 +229,21 @@ export function SiteDialog({
                     {(field) => (
                       <Field>
                         <FieldLabel htmlFor="maxOccupancy">
-                          Max people *
+                          <form.Subscribe selector={(s) => s.values.kind}>
+                            {(kind) =>
+                              kind === "area"
+                                ? "Max people per spot *"
+                                : "Max people *"
+                            }
+                          </form.Subscribe>
                         </FieldLabel>
                         <field.WithErrors>
-                          <Input
+                          <NumberInput
                             id="maxOccupancy"
-                            type="number"
                             min={1}
-                            value={
-                              Number.isNaN(field.state.value)
-                                ? ""
-                                : field.state.value
-                            }
-                            onChange={(e) =>
-                              field.handleChange(e.target.valueAsNumber)
-                            }
+                            value={field.state.value}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
                           />
                         </field.WithErrors>
                       </Field>
@@ -208,7 +275,14 @@ export function SiteDialog({
                                 )
                               }
                             >
-                              {selected && <CheckIcon className="size-3.5" />}
+                              {/* Always takes its space so buttons don't shift. */}
+                              <CheckIcon
+                                className={cn(
+                                  "size-3.5",
+                                  !selected && "invisible",
+                                )}
+                                aria-hidden
+                              />
                               {CAMPSITE_FEATURE_LABELS[feature]}
                             </Button>
                           );
@@ -219,6 +293,56 @@ export function SiteDialog({
                 </form.AppField>
 
                 <div className="grid grid-cols-2 gap-4">
+                  <form.Subscribe selector={(s) => s.values.kind}>
+                    {(kind) =>
+                      kind === "area" ? (
+                        <form.AppField name="capacity">
+                          {(field) => (
+                            <Field>
+                              <FieldLabel htmlFor="capacity">
+                                Spots *
+                              </FieldLabel>
+                              <field.WithErrors>
+                                <NumberInput
+                                  id="capacity"
+                                  min={1}
+                                  value={field.state.value}
+                                  onChange={field.handleChange}
+                                  onBlur={field.handleBlur}
+                                />
+                              </field.WithErrors>
+                            </Field>
+                          )}
+                        </form.AppField>
+                      ) : (
+                        <form.AppField name="maxTrailerLength">
+                          {(field) => (
+                            <Field>
+                              <FieldLabel htmlFor="maxTrailerLength">
+                                Max trailer length (ft)
+                              </FieldLabel>
+                              <field.WithErrors>
+                                <NumberInput
+                                  id="maxTrailerLength"
+                                  min={1}
+                                  placeholder="e.g. 32"
+                                  value={field.state.value ?? Number.NaN}
+                                  // An empty box means no length is given.
+                                  onChange={(v) =>
+                                    field.handleChange(
+                                      Number.isNaN(v) ? null : v,
+                                    )
+                                  }
+                                  onBlur={field.handleBlur}
+                                />
+                              </field.WithErrors>
+                            </Field>
+                          )}
+                        </form.AppField>
+                      )
+                    }
+                  </form.Subscribe>
+
                   <form.AppField name="sortOrder">
                     {(field) => (
                       <Field>
@@ -226,17 +350,11 @@ export function SiteDialog({
                           Display order
                         </FieldLabel>
                         <field.WithErrors>
-                          <Input
+                          <NumberInput
                             id="sortOrder"
-                            type="number"
-                            value={
-                              Number.isNaN(field.state.value)
-                                ? ""
-                                : field.state.value
-                            }
-                            onChange={(e) =>
-                              field.handleChange(e.target.valueAsNumber)
-                            }
+                            value={field.state.value}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
                           />
                         </field.WithErrors>
                       </Field>
