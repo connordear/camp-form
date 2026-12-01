@@ -137,7 +137,7 @@ export function generateBookingUnavailableEmailText(
   return [
     `Hi ${d.guestName},`,
     "",
-    `We're sorry. Your payment for ${d.siteName}, ${d.stay} arrived after your hold on the site ran out, and someone else booked it in the meantime.`,
+    `We're sorry. Your payment for ${d.siteName}, ${d.stay} arrived after your hold on the site ran out, and the site was no longer available for those dates.`,
     `We have refunded the full ${d.refundAmount}. Refunds usually take 5 to 10 business days to appear on your statement.`,
     "",
     `You can choose another site here: ${d.campgroundUrl}`,
@@ -152,7 +152,7 @@ export function generateBookingUnavailableEmailHtml(
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2>Sorry, that site was no longer available</h2>
       <p>Hi ${e(d.guestName)},</p>
-      <p>Your payment for <strong>${e(d.siteName)}, ${e(d.stay)}</strong> arrived after your hold on the site ran out, and someone else booked it in the meantime.</p>
+      <p>Your payment for <strong>${e(d.siteName)}, ${e(d.stay)}</strong> arrived after your hold on the site ran out, and the site was no longer available for those dates.</p>
       <p>We have refunded the full <strong>${e(d.refundAmount)}</strong>. Refunds usually take 5 to 10 business days to appear on your statement.</p>
       <a href="${e(d.campgroundUrl)}" style="display: inline-block; padding: 12px 24px; background-color: #0070f3; color: white; text-decoration: none; border-radius: 5px; margin: 16px 0;">Choose another site</a>
     </div>

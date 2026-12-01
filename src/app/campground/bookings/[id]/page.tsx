@@ -174,8 +174,8 @@ export default async function BookingPage({ params, searchParams }: PageProps) {
             {booking.refundAmount !== null ? (
               <p>
                 Your payment arrived after the hold on this site ran out, and
-                someone else booked it in the meantime. We've refunded the full{" "}
-                {formatCents(booking.refundAmount)}. Sorry about that.
+                the site was no longer available for those dates. We've refunded
+                the full {formatCents(booking.refundAmount)}. Sorry about that.
               </p>
             ) : (
               <p>

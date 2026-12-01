@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
 import type Stripe from "stripe";
 import { siteConfig } from "@/config/site";
 import { UserError } from "@/lib/action-result";
@@ -41,6 +41,13 @@ export const CAMPSITE_BOOKING_KIND = "campsite_booking";
 /** Shown to guests when the nights were taken between browsing and booking. */
 export const SITE_UNAVAILABLE_MESSAGE =
   "Sorry, someone else just booked this site for some of those nights. Please pick another site or different dates.";
+
+/**
+ * Shown when the nights are held by the guest's own earlier checkout, which
+ * has been paid but not yet confirmed by Stripe's webhook.
+ */
+export const OWN_HOLD_PAYING_MESSAGE =
+  "You've already paid for these nights and we're confirming your payment now. Check My bookings in a minute before booking again.";
 
 /** A problem the guest can fix. The message is safe to show them. */
 export class BookingError extends UserError {
@@ -97,15 +104,21 @@ async function expirePendingBooking(bookingId: string) {
 }
 
 /**
- * Cancel a user's unpaid holds before they start a new one, so one person
- * cannot hold several sites while browsing. A hold whose checkout has already
- * been paid is left for the webhook to confirm.
+ * Cancel a user's unpaid holds (other than `except`), so one person cannot
+ * hold several sites while browsing. A hold whose checkout has already been
+ * paid is left for the webhook to confirm.
  */
-async function releaseUserPendingBookings(userId: string) {
+async function releaseUserPendingBookings(userId: string, except?: string) {
   const pending = await db
     .select({ id: bookings.id, stripeSessionId: bookings.stripeSessionId })
     .from(bookings)
-    .where(and(eq(bookings.userId, userId), eq(bookings.status, "pending")));
+    .where(
+      and(
+        eq(bookings.userId, userId),
+        eq(bookings.status, "pending"),
+        except ? ne(bookings.id, except) : undefined,
+      ),
+    );
 
   for (const booking of pending) {
     // No session yet means another createHold for this user (a second tab or
@@ -145,6 +158,28 @@ export type HoldInput = {
 
 export type HoldResult = { bookingId: string; clientSecret: string };
 
+/** Whether any of these nights on this site are held by the user's own pending booking. */
+async function clashesWithOwnHold(
+  userId: string,
+  siteId: string,
+  nights: string[],
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: bookings.id })
+    .from(bookingNights)
+    .innerJoin(bookings, eq(bookingNights.bookingId, bookings.id))
+    .where(
+      and(
+        eq(bookingNights.siteId, siteId),
+        inArray(bookingNights.night, nights),
+        eq(bookings.userId, userId),
+        eq(bookings.status, "pending"),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
  * Hold a site for a guest and open a Stripe checkout for it.
  * Throws BookingError for anything the guest can fix.
@@ -179,17 +214,14 @@ export async function createHold(
   const partyError = partySizeError(input.partySize, site.maxOccupancy);
   if (partyError) throw new BookingError(partyError);
 
-  await releaseUserPendingBookings(user.id);
-
   const nights = nightsBetween(input.checkIn, input.checkOut);
   const subtotal = stayCost(site.nightlyRate, nights.length);
   const { sessionExpiresAt, holdExpiresAt } = holdTimes();
 
   // Claim the nights in the same transaction as the booking, never by
   // checking first and inserting later (see claimNights).
-  let bookingId: string;
-  try {
-    bookingId = await db.transaction(async (tx) => {
+  const claimHold = () =>
+    db.transaction(async (tx) => {
       const [booking] = await tx
         .insert(bookings)
         .values({
@@ -215,14 +247,36 @@ export async function createHold(
       });
       return booking.id;
     });
+
+  // Claim first and release the user's other holds after, so a failed claim
+  // never costs them a hold they are still paying for.
+  let bookingId: string;
+  try {
+    bookingId = await claimHold();
   } catch (err) {
-    if (isNightsTaken(err)) {
+    if (!isNightsTaken(err)) throw err;
+    // The availability page hides the user's own holds, so the clash may be
+    // their own earlier checkout for these nights. Release it and try again.
+    if (!(await clashesWithOwnHold(user.id, site.id, nights))) {
       throw new BookingError(SITE_UNAVAILABLE_MESSAGE);
     }
-    throw err;
+    await releaseUserPendingBookings(user.id);
+    try {
+      bookingId = await claimHold();
+    } catch (retryErr) {
+      if (!isNightsTaken(retryErr)) throw retryErr;
+      // Still their own: a checkout that has been paid, or one still opening.
+      throw new BookingError(
+        (await clashesWithOwnHold(user.id, site.id, nights))
+          ? OWN_HOLD_PAYING_MESSAGE
+          : SITE_UNAVAILABLE_MESSAGE,
+      );
+    }
   }
 
   try {
+    await releaseUserPendingBookings(user.id, bookingId);
+
     const metadata = { kind: CAMPSITE_BOOKING_KIND, bookingId };
     const session = await stripe.checkout.sessions.create({
       ui_mode: "embedded_page",
@@ -381,7 +435,10 @@ export type AdminBooking = BookingWithSite & {
 export type ConfirmOutcome =
   /** This call confirmed the booking. Send the confirmation email. */
   | { kind: "confirmed"; booking: BookingWithSite }
-  /** Paid after the hold lapsed and the site was taken. Refunded in full. */
+  /**
+   * Paid after the hold lapsed, and the site was taken or closed or the stay
+   * had started. Refunded in full.
+   */
   | { kind: "refunded"; booking: BookingWithSite }
   /** Already handled, or nothing to do. */
   | { kind: "noop" };
@@ -453,8 +510,9 @@ export async function confirmBookingFromSession(
     }
 
     if (booking.status === "expired" && booking.refundAmount === null) {
-      // Paid after the hold was released. Take the nights back if they are
-      // still free (savepoint, so a conflict does not abort the transaction).
+      // Paid after the hold was released. Take the nights back if the site
+      // is still open, the stay has not started and the nights are still
+      // free (savepoint, so a conflict does not abort the transaction).
       const nights = nightsBetween(booking.checkIn, booking.checkOut);
       // Rates are flat per stay, so every night cost the same.
       const nightlyPrice = Math.round(booking.subtotal / nights.length);
@@ -462,6 +520,9 @@ export async function confirmBookingFromSession(
         .select()
         .from(campsites)
         .where(eq(campsites.id, booking.siteId));
+      if (!site?.isActive || booking.checkIn < campgroundToday()) {
+        return "refund" as const;
+      }
       try {
         await tx.transaction(async (sp) => {
           await claimNights(sp, site, nights, {
@@ -485,7 +546,7 @@ export async function confirmBookingFromSession(
 
   if (result === "refund") {
     console.error(
-      `CAMPSITE BOOKING RACE: booking ${bookingId} was paid after its hold expired and the site was taken. Refunding in full.`,
+      `CAMPSITE BOOKING RACE: booking ${bookingId} was paid after its hold expired, and the site was taken, closed or the stay had started. Refunding in full.`,
     );
     let refund: { id: string | null; amount: number } = { id: null, amount: 0 };
     if (amountPaid > 0) {
@@ -570,8 +631,10 @@ export function policyRefund(
  * Refund a cancelled booking through Stripe, once. If an earlier attempt
  * already refunded it (and then failed to save), that refund is reused, so a
  * retry on a later day, with a different policy amount, never refunds twice.
- * The idempotency key covers a double submit; it includes the amount so a
- * retry with a corrected amount is not refused by Stripe.
+ * cancelBooking holds the booking's row lock around this, so two
+ * cancellations never both get here first. The idempotency key covers a
+ * retried request; it includes the amount so a retry with a corrected amount
+ * is not refused by Stripe.
  */
 async function cancellationRefund(
   bookingId: string,
@@ -624,49 +687,60 @@ export async function cancelBooking(
   bookingId: string,
   { by, refundAmount }: CancelOptions,
 ): Promise<BookingWithSite> {
-  const booking = await loadBookingWithSite(bookingId);
-  if (!booking) throw new BookingError("Booking not found.");
-  if (booking.status !== "confirmed") {
-    throw new BookingError("Only confirmed bookings can be cancelled.");
-  }
+  // The row lock is held across the Stripe refund, so two cancellations of
+  // one booking run one after the other: the second finds it cancelled and
+  // never refunds. If saving fails after Stripe refunded, a retry reuses
+  // that refund (see cancellationRefund).
+  await db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .for("update");
+    if (!booking) throw new BookingError("Booking not found.");
+    if (booking.status === "cancelled") {
+      throw new BookingError("This booking has already been cancelled.");
+    }
+    if (booking.status !== "confirmed") {
+      throw new BookingError("Only confirmed bookings can be cancelled.");
+    }
 
-  const paid = booking.pricePaid ?? 0;
-  let amount: number;
-  if (refundAmount === undefined) {
-    amount = policyRefund(booking).amount;
-  } else {
-    if (by !== "admin") {
-      throw new Error("Only admins can choose the refund amount");
+    const paid = booking.pricePaid ?? 0;
+    let amount: number;
+    if (refundAmount === undefined) {
+      amount = policyRefund(booking).amount;
+    } else {
+      if (by !== "admin") {
+        throw new Error("Only admins can choose the refund amount");
+      }
+      if (!Number.isInteger(refundAmount) || refundAmount < 0) {
+        throw new BookingError("Enter a refund of $0.00 or more.");
+      }
+      if (refundAmount > paid) {
+        throw new BookingError(
+          `The refund cannot be more than the ${formatCents(paid)} paid.`,
+        );
+      }
+      amount = refundAmount;
     }
-    if (!Number.isInteger(refundAmount) || refundAmount < 0) {
-      throw new BookingError("Enter a refund of $0.00 or more.");
-    }
-    if (refundAmount > paid) {
-      throw new BookingError(
-        `The refund cannot be more than the ${formatCents(paid)} paid.`,
+
+    let stripeRefundId: string | null = null;
+    if (amount > 0 && !booking.paidOffline) {
+      if (!booking.stripePaymentIntentId) {
+        throw new Error(`Booking ${bookingId} has no payment to refund`);
+      }
+      const refund = await cancellationRefund(
+        bookingId,
+        booking.stripePaymentIntentId,
+        amount,
+        by,
       );
+      stripeRefundId = refund.id;
+      amount = refund.amount;
     }
-    amount = refundAmount;
-  }
 
-  let stripeRefundId: string | null = null;
-  if (amount > 0 && !booking.paidOffline) {
-    if (!booking.stripePaymentIntentId) {
-      throw new Error(`Booking ${bookingId} has no payment to refund`);
-    }
-    const refund = await cancellationRefund(
-      bookingId,
-      booking.stripePaymentIntentId,
-      amount,
-      by,
-    );
-    stripeRefundId = refund.id;
-    amount = refund.amount;
-  }
-
-  const now = new Date();
-  const cancelled = await db.transaction(async (tx) => {
-    const updated = await tx
+    const now = new Date();
+    await tx
       .update(bookings)
       .set({
         status: "cancelled",
@@ -677,17 +751,11 @@ export async function cancelBooking(
         holdExpiresAt: null,
         updatedAt: now,
       })
-      .where(and(eq(bookings.id, bookingId), eq(bookings.status, "confirmed")))
-      .returning({ id: bookings.id });
-    if (updated.length === 0) return false;
+      .where(eq(bookings.id, bookingId));
     await tx
       .delete(bookingNights)
       .where(eq(bookingNights.bookingId, bookingId));
-    return true;
   });
-  if (!cancelled) {
-    throw new BookingError("This booking has already been cancelled.");
-  }
 
   const result = await loadBookingWithSite(bookingId);
   if (!result) throw new Error(`Booking ${bookingId} disappeared`);

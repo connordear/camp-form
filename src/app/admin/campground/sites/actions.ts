@@ -23,6 +23,7 @@ import {
   campsites,
 } from "@/lib/data/schema";
 import { getAllSites } from "@/lib/services/campground-service";
+import { lockSites } from "@/lib/services/night-claims";
 import {
   campsiteFormSchema,
   campsiteUpdateSchema,
@@ -63,36 +64,38 @@ export const updateSite = adminAction(
       campsiteUpdateSchema.parse(data),
     );
     // Sites and areas store their nights differently (see claimNights), so
-    // a site's kind stays put while it has nights still to come.
-    const [current] = await db
-      .select({ kind: campsites.kind })
-      .from(campsites)
-      .where(eq(campsites.id, id));
-    if (!current) throw new UserError("Site not found");
-    if (current.kind !== values.kind) {
-      const [upcoming] = await db
-        .select({ night: bookingNights.night })
-        .from(bookingNights)
-        .where(
-          and(
-            eq(bookingNights.siteId, id),
-            gte(bookingNights.night, campgroundToday()),
-          ),
-        )
-        .limit(1);
-      if (upcoming) {
-        throw new UserError(
-          "This site has upcoming bookings or blocked nights, so it can't switch between a site and a shared area. Cancel or unblock them first, or add a new one instead.",
-        );
-      }
-    }
+    // a site's kind stays put while it has nights still to come. The site
+    // lock makes the check and the update one step: claims and blocks take
+    // the same lock, so none can land in between.
     try {
-      const [site] = await db
-        .update(campsites)
-        .set(values)
-        .where(eq(campsites.id, id))
-        .returning();
-      if (!site) throw new UserError("Site not found");
+      const site = await db.transaction(async (tx) => {
+        const [current] = await lockSites(tx, [id]);
+        if (!current) throw new UserError("Site not found");
+        if (current.kind !== values.kind) {
+          const [upcoming] = await tx
+            .select({ night: bookingNights.night })
+            .from(bookingNights)
+            .where(
+              and(
+                eq(bookingNights.siteId, id),
+                gte(bookingNights.night, campgroundToday()),
+              ),
+            )
+            .limit(1);
+          if (upcoming) {
+            throw new UserError(
+              "This site has upcoming bookings or blocked nights, so it can't switch between a site and a shared area. Cancel or unblock them first, or add a new one instead.",
+            );
+          }
+        }
+        const [updated] = await tx
+          .update(campsites)
+          .set(values)
+          .where(eq(campsites.id, id))
+          .returning();
+        if (!updated) throw new UserError("Site not found");
+        return updated;
+      });
       revalidatePath(SITES_PATH);
       return site;
     } catch (err) {

@@ -347,14 +347,12 @@ export async function blockNights(input: BlockInput) {
   const nights = nightsBetween(input.from, input.to);
   try {
     await db.transaction(async (tx) => {
-      // An area's lock keeps a booking from taking a spot mid-block.
-      await lockSites(
-        tx,
-        sites.filter((s) => s.kind === "area").map((s) => s.id),
-      );
+      // An area's lock keeps a booking from taking a spot mid-block, and
+      // the kinds read under the lock pick the right block slot.
+      const locked = await lockSites(tx, siteIds);
       // One insert, so the primary key rejects the lot on any clash.
       await tx.insert(bookingNights).values(
-        sites.flatMap((site) =>
+        locked.flatMap((site) =>
           nights.map((night) => ({
             siteId: site.id,
             night,

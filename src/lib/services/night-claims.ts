@@ -26,19 +26,30 @@ export function isNightsTaken(err: unknown): boolean {
 
 /**
  * Lock sites until the transaction ends, in a fixed order so two
- * transactions never wait on each other. Claims and blocks on an area take
- * this lock, so counting its free spots and taking one cannot interleave.
+ * transactions never wait on each other, and return their kind and capacity
+ * as they stand under the lock. Everything that writes nights (claims and
+ * blocks) and anything that changes a site's kind takes this lock, so a site
+ * cannot switch between a site and an area while nights are being written.
  */
-export async function lockSites(tx: Tx, siteIds: string[]) {
-  if (siteIds.length === 0) return;
-  await tx
-    .select({ id: campsites.id })
-    .from(campsites)
-    .where(inArray(campsites.id, siteIds))
-    .orderBy(campsites.id)
-    // Not "update": inserting a booking takes a key-share lock on its site
-    // (the foreign key), which "update" would wait on and deadlock.
-    .for("no key update");
+export async function lockSites(
+  tx: Tx,
+  siteIds: string[],
+): Promise<ClaimSite[]> {
+  if (siteIds.length === 0) return [];
+  return (
+    tx
+      .select({
+        id: campsites.id,
+        kind: campsites.kind,
+        capacity: campsites.capacity,
+      })
+      .from(campsites)
+      .where(inArray(campsites.id, siteIds))
+      .orderBy(campsites.id)
+      // Not "update": inserting a booking takes a key-share lock on its site
+      // (the foreign key), which "update" would wait on and deadlock.
+      .for("no key update")
+  );
 }
 
 /**
@@ -47,17 +58,19 @@ export async function lockSites(tx: Tx, siteIds: string[]) {
  *
  * On a site the (site, night, slot) key alone refuses a taken night. On an
  * area, the site lock serialises claims, and each night gets the lowest
- * spot that is free.
+ * spot that is free. The kind and capacity come from the locked row, not
+ * from `site`, which the caller may have read before an admin changed it.
  */
 export async function claimNights(
   tx: Tx,
-  site: ClaimSite,
+  { id: siteId }: Pick<ClaimSite, "id">,
   nights: string[],
   booking: { id: string; price: number },
 ) {
+  const [site] = await lockSites(tx, [siteId]);
+  if (!site) throw new Error(`Site ${siteId} not found`);
   let slots: Map<string, number> | null = null;
   if (site.kind === "area") {
-    await lockSites(tx, [site.id]);
     const rows = await tx
       .select({
         night: bookingNights.night,
