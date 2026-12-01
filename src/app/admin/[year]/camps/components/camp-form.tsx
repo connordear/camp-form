@@ -320,6 +320,7 @@ export function CampForm({ camp, year }: CampFormProps) {
                   form={campYearForm}
                   startDateField="startDate"
                   endDateField="endDate"
+                  year={year}
                 />
               </Field>
             </FieldSet>

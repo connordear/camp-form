@@ -15,6 +15,41 @@ export const campUpdateSchema = campInsertSchema.extend({
 export type CampInsertForm = z.infer<typeof campInsertSchema>;
 export type CampUpdateForm = z.infer<typeof campUpdateSchema>;
 
+/**
+ * A camp year's dates must both fall in that year. Registration moves on to
+ * next summer once every camp in the current year has ended, so a 2026 camp
+ * dated into 2027 would hold registration on 2026. Dates are "yyyy-MM-dd",
+ * so the year is the first four characters. Empty dates are left to the
+ * required-field messages.
+ */
+function checkCampDates(
+  value: { year: number; startDate: string; endDate: string },
+  ctx: z.RefinementCtx,
+) {
+  const { year, startDate, endDate } = value;
+  if (startDate && !startDate.startsWith(`${year}-`)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["startDate"],
+      message: `Camp must start in ${year}`,
+    });
+  }
+  if (endDate && !endDate.startsWith(`${year}-`)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["endDate"],
+      message: `Camp must end in ${year}`,
+    });
+  }
+  if (startDate && endDate && endDate < startDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["endDate"],
+      message: "End date must be on or after the start date",
+    });
+  }
+}
+
 // CampYear schemas
 export const campYearInsertSchema = createInsertSchema(campYears, {
   year: (schema) => schema.min(2000, "Year must be 2000 or later"),
@@ -22,26 +57,33 @@ export const campYearInsertSchema = createInsertSchema(campYears, {
     schema.min(0, "Capacity must be 0 or greater").nullable(),
   startDate: (schema) => schema.min(1, "Start date is required"),
   endDate: (schema) => schema.min(1, "End date is required"),
-}).pick({
-  year: true,
-  campId: true,
-  capacity: true,
-  startDate: true,
-  endDate: true,
-});
+})
+  .pick({
+    year: true,
+    campId: true,
+    capacity: true,
+    startDate: true,
+    endDate: true,
+  })
+  .superRefine(checkCampDates);
 
 export const campYearUpdateSchema = campYearInsertSchema;
 
 export type CampYearInsertForm = z.infer<typeof campYearInsertSchema>;
 export type CampYearUpdateForm = z.infer<typeof campYearUpdateSchema>;
 
-// Combined schema for creating a new camp with its first year
-export const createCampWithYearSchema = campInsertSchema.extend({
+// Combined schema for creating a new camp with its first year. Left
+// unrefined so it can be extended; the exported schemas below add the date
+// check.
+const createCampWithYearBaseSchema = campInsertSchema.extend({
   year: z.number().min(2000, "Year must be 2000 or later"),
   capacity: z.number().min(0, "Capacity must be 0 or greater").nullable(),
   startDate: z.string().min(1, "Start date is required"),
   endDate: z.string().min(1, "End date is required"),
 });
+
+export const createCampWithYearSchema =
+  createCampWithYearBaseSchema.superRefine(checkCampDates);
 
 export type CreateCampWithYearForm = z.infer<typeof createCampWithYearSchema>;
 
@@ -75,10 +117,11 @@ export const priceEntrySchema = z.object({
 export type PriceEntry = z.infer<typeof priceEntrySchema>;
 
 // Updated schema for creating a new camp with its first year AND prices
-export const createCampWithYearAndPricesSchema =
-  createCampWithYearSchema.extend({
+export const createCampWithYearAndPricesSchema = createCampWithYearBaseSchema
+  .extend({
     prices: z.array(priceEntrySchema).min(1, "At least one price is required"),
-  });
+  })
+  .superRefine(checkCampDates);
 
 export type CreateCampWithYearAndPricesForm = z.infer<
   typeof createCampWithYearAndPricesSchema

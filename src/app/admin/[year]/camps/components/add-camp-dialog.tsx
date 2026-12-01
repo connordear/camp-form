@@ -165,6 +165,7 @@ export function AddCampDialog({ year }: AddCampDialogProps) {
                       form={form}
                       startDateField="startDate"
                       endDateField="endDate"
+                      year={year}
                     />
                   </Field>
                 </div>

@@ -12,6 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { FieldError } from "../ui/field";
 
 const DATE_FORMAT = "yyyy-MM-dd";
 
@@ -23,6 +24,11 @@ type DateRangePickerProps = {
   startDateField: string;
   /** Field name for the end date */
   endDateField: string;
+  /**
+   * Keeps the calendar to this one year, for dates that must fall in it.
+   * Overrides fromYear and toYear.
+   */
+  year?: number;
   /** Earliest year in the dropdown (default: 5 years ago) */
   fromYear?: number;
   /** Latest year in the dropdown (default: 10 years ahead) */
@@ -35,8 +41,9 @@ export default function DateRangePicker({
   form,
   startDateField,
   endDateField,
-  fromYear = new Date().getFullYear() - 5,
-  toYear = new Date().getFullYear() + 10,
+  year,
+  fromYear = year ?? new Date().getFullYear() - 5,
+  toYear = year ?? new Date().getFullYear() + 10,
   className,
 }: DateRangePickerProps) {
   // Get initial values from form
@@ -78,33 +85,53 @@ export default function DateRangePicker({
   };
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          className={cn(
-            "justify-start px-2.5 font-normal",
-            !dateRange?.from && "text-muted-foreground",
-            className,
-          )}
-        >
-          <CalendarIcon className="mr-2 h-4 w-4" />
-          {formatDisplay() ?? <span>Pick a date range</span>}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="range"
-          resetOnSelect
-          selected={dateRange}
-          onSelect={handleSelect}
-          defaultMonth={dateRange?.from}
-          captionLayout="dropdown"
-          startMonth={new Date(fromYear, 0)}
-          endMonth={new Date(toYear, 11)}
-          autoFocus
-        />
-      </PopoverContent>
-    </Popover>
+    <div className="flex flex-col gap-2">
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            className={cn(
+              "justify-start px-2.5 font-normal",
+              !dateRange?.from && "text-muted-foreground",
+              className,
+            )}
+          >
+            <CalendarIcon className="mr-2 h-4 w-4" />
+            {formatDisplay() ?? <span>Pick a date range</span>}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="range"
+            resetOnSelect
+            selected={dateRange}
+            onSelect={handleSelect}
+            defaultMonth={
+              dateRange?.from ??
+              (year === undefined ? undefined : new Date(year, 5))
+            }
+            captionLayout="dropdown"
+            startMonth={new Date(fromYear, 0)}
+            endMonth={new Date(toYear, 11)}
+            autoFocus
+          />
+        </PopoverContent>
+      </Popover>
+      {[startDateField, endDateField].map((name) => (
+        <form.Field key={name} name={name}>
+          {/* biome-ignore lint/suspicious/noExplicitAny: matches the untyped form above */}
+          {(field: any) =>
+            field.state.meta.errors.length > 0 && (
+              <FieldError className="mt-0">
+                {field.state.meta.errors
+                  // biome-ignore lint/suspicious/noExplicitAny: schema issues
+                  .map((e: any) => e?.message ?? String(e))
+                  .join(", ")}
+              </FieldError>
+            )
+          }
+        </form.Field>
+      ))}
+    </div>
   );
 }
