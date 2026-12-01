@@ -121,7 +121,7 @@ export default function OverviewForm({
     <>
       <Card className="flex-1 max-w-xl m-auto">
         <CardHeader>
-          <CardTitle>Who's coming to camp this summer?</CardTitle>
+          <CardTitle>Who's coming to camp this summer ({year})?</CardTitle>
           <CardDescription className="flex flex-col gap-3 mt-1">
             <p>
               Add each camper and choose their camps. You can work on several
@@ -155,6 +155,7 @@ export default function OverviewForm({
                         <OverviewFieldGroup
                           form={form}
                           camps={camps}
+                          year={year}
                           fields={`campers[${i}]`}
                           canRemove={!withHistory.has(camper.id)}
                           onRemove={() => field.removeValue(i)}

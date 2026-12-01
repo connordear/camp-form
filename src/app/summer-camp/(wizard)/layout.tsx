@@ -27,7 +27,7 @@ export default async function WizardLayout({
 
   return (
     <>
-      <WizardHeading year={year} />
+      <WizardHeading />
       <RegistrationStepBar progress={progress} />
       {children}
       <SaveAndContinueButton />
