@@ -3,12 +3,14 @@ import { db } from "@/lib/data/db";
 import {
   bookingNights,
   bookings,
+  campgroundAmenities,
   campgroundSettings,
   campsites,
 } from "@/lib/data/schema";
 
 export type Campsite = typeof campsites.$inferSelect;
 export type CampgroundSettings = typeof campgroundSettings.$inferSelect;
+export type CampgroundAmenity = typeof campgroundAmenities.$inferSelect;
 
 export const CAMPGROUND_SETTINGS_ID = "default";
 
@@ -29,6 +31,14 @@ export async function getActiveSites(): Promise<Campsite[]> {
     .from(campsites)
     .where(eq(campsites.isActive, true))
     .orderBy(...siteOrder);
+}
+
+/** Facilities on the map (washrooms, showers...), oldest first. */
+export async function getAmenities(): Promise<CampgroundAmenity[]> {
+  return db
+    .select()
+    .from(campgroundAmenities)
+    .orderBy(asc(campgroundAmenities.createdAt));
 }
 
 export async function getSiteById(id: string): Promise<Campsite | undefined> {

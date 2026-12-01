@@ -3,62 +3,64 @@ import { db } from "./db";
 import type { CampsiteFeature } from "./schema";
 import * as schema from "./schema";
 
-// Marker positions on public/campground/map.svg (percent from left and top):
-// the 13 sites along the outside of the east side of the loop, from the
-// north-west corner round to the south.
-// Admins can move them on the Sites page.
-const PLACEHOLDER_MAP_POSITIONS = [
-  [66.0, 31.6],
-  [70.4, 35.8],
-  [74.9, 39.0],
-  [79.4, 42.0],
-  [82.8, 48.8],
-  [82.6, 59.4],
-  [80.7, 69.0],
-  [78.3, 78.4],
-  [75.0, 86.0],
-  [71.3, 92.2],
-  [66.9, 96.2],
-  [62.3, 95.2],
-  [58.1, 90.4],
+// Marker positions on public/campground/map.svg (percent from left and top),
+// along the outside of the east side of the loop from the north-west corner
+// round to the south: Site L first, Site A last. The tent area sits inside
+// the loop. Admins can move them on the Sites page.
+const TRAILER_MAP_POSITIONS = [
+  [65.8, 26.8],
+  [67.9, 29.0],
+  [71.1, 31.4],
+  [75.4, 34.5],
+  [79.7, 43.1],
+  [78.9, 54.7],
+  [76.6, 63.0],
+  [73.9, 70.6],
+  [71.0, 78.1],
+  [67.8, 84.1],
+  [64.9, 87.0],
+  [62.7, 86.2],
 ].map(([mapX, mapY]) => ({ mapX, mapY }));
+const TENT_AREA_MAP_POSITION = { mapX: 65.8, mapY: 61.0 };
 
-// Placeholder sites. The owner will supply real names, features and rates.
 // Rates are cents per night, before tax.
-const PLACEHOLDER_SITES: Array<typeof schema.campsites.$inferInsert> = [
-  ...[1, 2, 3, 4].map((n) => ({
-    name: `Site ${n}`,
-    features: ["fire_pit", "picnic_table", "shade"] satisfies CampsiteFeature[],
-    nightlyRate: 3000,
-    maxOccupancy: 4,
-  })),
-  ...[5, 6, 7, 8].map((n) => ({
-    name: `Site ${n}`,
-    features: ["fire_pit", "picnic_table", "water"] satisfies CampsiteFeature[],
-    nightlyRate: 4000,
+const TRAILER_RATE = 4200;
+const TENT_RATE = 2100;
+const TENT_SPOTS = 50;
+
+const LETTERS = "ABCDEFGHIJKL".split("");
+
+// Sites A to L along the loop, with power. A to F fit trailers under 32 ft;
+// G to L fit longer ones (no set limit yet).
+const SITES: Array<typeof schema.campsites.$inferInsert> = [
+  {
+    name: "Tent area",
+    kind: "area",
+    capacity: TENT_SPOTS,
+    features: [] satisfies CampsiteFeature[],
+    nightlyRate: TENT_RATE,
     maxOccupancy: 6,
-  })),
-  ...[9, 10, 11, 12, 13].map((n) => ({
-    name: `Site ${n}`,
-    features: [
-      "power",
-      "water",
-      "fire_pit",
-      "picnic_table",
-    ] satisfies CampsiteFeature[],
-    nightlyRate: 5500,
+    description: "Open field inside the loop for tents.",
+    sortOrder: 0,
+    ...TENT_AREA_MAP_POSITION,
+  },
+  ...LETTERS.map((letter, i) => ({
+    name: `Site ${letter}`,
+    features: ["power"] satisfies CampsiteFeature[],
+    nightlyRate: TRAILER_RATE,
     maxOccupancy: 6,
+    maxTrailerLength: i < 6 ? 32 : null,
+    description: i < 6 ? null : "Fits longer trailers.",
+    sortOrder: i + 1,
+    // Positions run from L (north) to A (south).
+    ...TRAILER_MAP_POSITIONS[LETTERS.length - 1 - i],
   })),
-].map((site, i) => ({
-  ...site,
-  sortOrder: i + 1,
-  ...PLACEHOLDER_MAP_POSITIONS[i],
-}));
+];
 
 /**
  * Safe to run against any database, including production: creates the
- * settings row if missing (booking stays closed) and adds the placeholder
- * sites only when there are no sites yet. Never deletes anything.
+ * settings row if missing (booking stays closed) and adds the sites only
+ * when there are no sites yet. Never deletes anything.
  */
 export async function seedCampground() {
   console.log("⛺ Seeding campground...");
@@ -77,8 +79,8 @@ export async function seedCampground() {
     return;
   }
 
-  await db.insert(schema.campsites).values(PLACEHOLDER_SITES);
-  console.log(`   ✅ Created ${PLACEHOLDER_SITES.length} placeholder sites`);
+  await db.insert(schema.campsites).values(SITES);
+  console.log(`   ✅ Created ${SITES.length} sites`);
 }
 
 if (import.meta.main) {

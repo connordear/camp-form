@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { useAppForm } from "@/hooks/use-camp-form";
 import type { Campsite } from "@/lib/services/campground-service";
 import { blockNightsSchema } from "@/lib/types/campground-schemas";
+import { cn } from "@/lib/utils";
 import { blockSiteNights } from "../actions";
 
 /** Take nights off sale on one or more sites, for repairs, staff use etc. */
@@ -93,7 +94,9 @@ export function BlockNightsDialog({ sites }: { sites: Campsite[] }) {
               <DialogTitle>Block nights</DialogTitle>
               <DialogDescription>
                 Guests can't book a site on blocked nights. Nights that are
-                already booked can't be blocked; cancel the booking first.
+                already booked can't be blocked; cancel the booking first. On a
+                shared area, blocking stops new bookings and keeps the ones
+                already made.
               </DialogDescription>
             </DialogHeader>
 
@@ -116,7 +119,11 @@ export function BlockNightsDialog({ sites }: { sites: Campsite[] }) {
                         Sites *
                       </legend>
                       <field.WithErrors>
-                        <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto">
+                        {/*
+                          Equal columns, and the check always takes its
+                          space, so toggling never moves a button.
+                        */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-0.5">
                           {sites.map((s) => {
                             const on = selected.includes(s.id);
                             return (
@@ -128,11 +135,15 @@ export function BlockNightsDialog({ sites }: { sites: Campsite[] }) {
                                 aria-pressed={on}
                                 onClick={() => toggle(s.id)}
                                 onBlur={field.handleBlur}
+                                className="justify-start min-w-0"
                               >
-                                {on && (
-                                  <CheckIcon className="size-3.5" aria-hidden />
-                                )}
-                                {s.isActive ? s.name : `${s.name} (inactive)`}
+                                <CheckIcon
+                                  className={cn("size-3.5", !on && "invisible")}
+                                  aria-hidden
+                                />
+                                <span className="truncate">
+                                  {s.isActive ? s.name : `${s.name} (inactive)`}
+                                </span>
                               </Button>
                             );
                           })}

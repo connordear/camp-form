@@ -46,6 +46,12 @@ import {
   getAllSites,
   getCampgroundSettings,
 } from "@/lib/services/campground-service";
+import {
+  blockSlot,
+  claimNights,
+  isNightsTaken,
+  lockSites,
+} from "@/lib/services/night-claims";
 
 /** Longest stay or block an admin can enter in one go, as a typo guard. */
 export const MAX_ADMIN_NIGHTS = 180;
@@ -147,20 +153,18 @@ export async function createAdminBooking(
           cancellationTiers: sortTiers(settings.cancellationTiers),
         })
         .returning({ id: bookings.id });
-      await tx.insert(bookingNights).values(
-        nights.map((night) => ({
-          siteId: site.id,
-          night,
-          bookingId: booking.id,
-          price: site.nightlyRate,
-        })),
-      );
+      await claimNights(tx, site, nights, {
+        id: booking.id,
+        price: site.nightlyRate,
+      });
       return booking.id;
     });
   } catch (err) {
-    if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) {
+    if (isNightsTaken(err)) {
       throw new BookingError(
-        `${site.name} is already booked, held or blocked for some of those nights.`,
+        site.kind === "area"
+          ? `${site.name} is full or blocked on some of those nights.`
+          : `${site.name} is already booked, held or blocked for some of those nights.`,
       );
     }
     throw err;
@@ -324,14 +328,15 @@ export type BlockInput = {
 /**
  * Take nights off sale on one or more sites, for repairs, staff use and so
  * on. All or nothing: if any night on any of the sites is already booked,
- * held or blocked, nothing is blocked.
+ * held or blocked, nothing is blocked. On an area, bookings already made
+ * stay; only a night that is already blocked stops it.
  */
 export async function blockNights(input: BlockInput) {
   checkRange(input.from, input.to);
   const siteIds = [...new Set(input.siteIds)];
   if (siteIds.length === 0) throw new BookingError("Pick at least one site.");
   const sites = await db
-    .select({ id: campsites.id, name: campsites.name })
+    .select({ id: campsites.id, name: campsites.name, kind: campsites.kind })
     .from(campsites)
     .where(inArray(campsites.id, siteIds));
   if (sites.length !== siteIds.length) {
@@ -341,29 +346,40 @@ export async function blockNights(input: BlockInput) {
 
   const nights = nightsBetween(input.from, input.to);
   try {
-    // One insert, so the (site_id, night) key rejects the lot on any clash.
-    await db.insert(bookingNights).values(
-      sites.flatMap((site) =>
-        nights.map((night) => ({
-          siteId: site.id,
-          night,
-          bookingId: null,
-          price: 0,
-          blockReason: input.reason,
-        })),
-      ),
-    );
+    await db.transaction(async (tx) => {
+      // An area's lock keeps a booking from taking a spot mid-block.
+      await lockSites(
+        tx,
+        sites.filter((s) => s.kind === "area").map((s) => s.id),
+      );
+      // One insert, so the primary key rejects the lot on any clash.
+      await tx.insert(bookingNights).values(
+        sites.flatMap((site) =>
+          nights.map((night) => ({
+            siteId: site.id,
+            night,
+            slot: blockSlot(site.kind),
+            bookingId: null,
+            price: 0,
+            blockReason: input.reason,
+          })),
+        ),
+      );
+    });
   } catch (err) {
     if (pgErrorCode(err) !== PG_UNIQUE_VIOLATION) throw err;
     // Only to name the sites in the message; the insert already decided.
     const taken = await db
       .selectDistinct({ siteId: bookingNights.siteId })
       .from(bookingNights)
+      .innerJoin(campsites, eq(bookingNights.siteId, campsites.id))
       .where(
         and(
           inArray(bookingNights.siteId, siteIds),
           gte(bookingNights.night, input.from),
           lt(bookingNights.night, input.to),
+          // Bookings on an area never stop a block.
+          or(eq(campsites.kind, "site"), isNull(bookingNights.bookingId)),
         ),
       );
     const takenIds = new Set(taken.map((t) => t.siteId));
@@ -446,7 +462,22 @@ export type GridNight =
       status: "pending" | "confirmed";
       partySize: number;
     }
-  | { kind: "block"; reason: string };
+  | { kind: "block"; reason: string }
+  /** An area's night: who has its spots, and any block closing it. */
+  | {
+      kind: "area";
+      capacity: number;
+      guests: AreaGuest[];
+      blockReason: string | null;
+    };
+
+/** One booking on an area's night, for the grid's guest list. */
+export type AreaGuest = {
+  bookingId: string;
+  guestName: string;
+  status: "pending" | "confirmed";
+  partySize: number;
+};
 
 export type MonthGrid = {
   sites: Campsite[];
@@ -482,7 +513,41 @@ export async function getMonthGrid(month: string): Promise<MonthGrid> {
   ]);
 
   const nights: MonthGrid["nights"] = {};
+  const areas = new Map(
+    allSites.filter((s) => s.kind === "area").map((s) => [s.id, s]),
+  );
   for (const row of rows) {
+    const area = areas.get(row.siteId);
+    if (area) {
+      // An area's night collects everyone on it, and its block if any.
+      const site = nights[row.siteId] ?? {};
+      nights[row.siteId] = site;
+      const current = site[row.night];
+      const night =
+        current?.kind === "area"
+          ? current
+          : {
+              kind: "area" as const,
+              capacity: area.capacity,
+              guests: [],
+              blockReason: null,
+            };
+      site[row.night] = night;
+      if (row.bookingId === null) {
+        night.blockReason = row.blockReason ?? "";
+      } else if (row.status === "pending" || row.status === "confirmed") {
+        night.guests.push({
+          bookingId: row.bookingId,
+          guestName: row.guestName ?? "",
+          status: row.status,
+          partySize: row.partySize ?? 0,
+        });
+      }
+      // An expired or cancelled row alone leaves an empty night: free.
+      if (night.guests.length === 0 && night.blockReason === null)
+        delete site[row.night];
+      continue;
+    }
     const site = nights[row.siteId] ?? {};
     nights[row.siteId] = site;
     if (row.bookingId === null) {

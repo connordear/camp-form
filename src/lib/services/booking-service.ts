@@ -8,6 +8,12 @@ import {
   partySizeError,
   stayCost,
 } from "@/lib/campground/booking";
+import {
+  nightUsage,
+  spotsFree,
+  spotsFreeForStay,
+  type TakenNight,
+} from "@/lib/campground/capacity";
 import { campgroundToday, nightsBetween } from "@/lib/campground/dates";
 import { formatCents } from "@/lib/campground/money";
 import {
@@ -16,13 +22,13 @@ import {
   validateStay,
 } from "@/lib/campground/policy";
 import { db } from "@/lib/data/db";
-import { PG_UNIQUE_VIOLATION, pgErrorCode } from "@/lib/data/pg-errors";
 import { bookingNights, bookings, campsites } from "@/lib/data/schema";
 import {
   type Campsite,
   getActiveSites,
   getCampgroundSettings,
 } from "@/lib/services/campground-service";
+import { claimNights, isNightsTaken } from "@/lib/services/night-claims";
 import { stripe } from "@/lib/stripe";
 import { getBaseUrl } from "@/lib/utils";
 
@@ -179,8 +185,8 @@ export async function createHold(
   const subtotal = stayCost(site.nightlyRate, nights.length);
   const { sessionExpiresAt, holdExpiresAt } = holdTimes();
 
-  // Claim the nights. The (site_id, night) primary key rejects any night that
-  // is already held, booked or blocked, so never check first and insert later.
+  // Claim the nights in the same transaction as the booking, never by
+  // checking first and inserting later (see claimNights).
   let bookingId: string;
   try {
     bookingId = await db.transaction(async (tx) => {
@@ -203,18 +209,14 @@ export async function createHold(
           cancellationTiers: sortTiers(settings.cancellationTiers),
         })
         .returning({ id: bookings.id });
-      await tx.insert(bookingNights).values(
-        nights.map((night) => ({
-          siteId: site.id,
-          night,
-          bookingId: booking.id,
-          price: site.nightlyRate,
-        })),
-      );
+      await claimNights(tx, site, nights, {
+        id: booking.id,
+        price: site.nightlyRate,
+      });
       return booking.id;
     });
   } catch (err) {
-    if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) {
+    if (isNightsTaken(err)) {
       throw new BookingError(SITE_UNAVAILABLE_MESSAGE);
     }
     throw err;
@@ -276,8 +278,10 @@ export async function createHold(
 
 export type SiteAvailability = {
   site: Campsite;
-  /** Nights in the requested range that are already taken. */
+  /** Nights in the requested range with no room left (or blocked). */
   takenNights: string[];
+  /** Bookings it can still take for the whole stay: 0 or 1 on a site. */
+  freeSpots: number;
 };
 
 /**
@@ -300,6 +304,8 @@ export async function getAvailability(
       .select({
         siteId: bookingNights.siteId,
         night: bookingNights.night,
+        slot: bookingNights.slot,
+        bookingId: bookingNights.bookingId,
         userId: bookings.userId,
         status: bookings.status,
       })
@@ -317,16 +323,23 @@ export async function getAvailability(
       ),
   );
 
-  const bySite = new Map<string, string[]>();
+  const bySite = new Map<string, TakenNight[]>();
   for (const row of taken) {
     const list = bySite.get(row.siteId) ?? [];
-    list.push(row.night);
+    list.push(row);
     bySite.set(row.siteId, list);
   }
-  return sites.map((site) => ({
-    site,
-    takenNights: bySite.get(site.id) ?? [],
-  }));
+  const stay = nightsBetween(from, to);
+  return sites.map((site) => {
+    const usage = nightUsage(bySite.get(site.id) ?? []);
+    return {
+      site,
+      takenNights: stay.filter(
+        (night) => spotsFree(usage.get(night), site.capacity) === 0,
+      ),
+      freeSpots: spotsFreeForStay(stay, usage, site.capacity),
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -445,21 +458,21 @@ export async function confirmBookingFromSession(
       const nights = nightsBetween(booking.checkIn, booking.checkOut);
       // Rates are flat per stay, so every night cost the same.
       const nightlyPrice = Math.round(booking.subtotal / nights.length);
+      const [site] = await tx
+        .select()
+        .from(campsites)
+        .where(eq(campsites.id, booking.siteId));
       try {
         await tx.transaction(async (sp) => {
-          await sp.insert(bookingNights).values(
-            nights.map((night) => ({
-              siteId: booking.siteId,
-              night,
-              bookingId: booking.id,
-              price: nightlyPrice,
-            })),
-          );
+          await claimNights(sp, site, nights, {
+            id: booking.id,
+            price: nightlyPrice,
+          });
         });
         await confirm();
         return "confirmed" as const;
       } catch (err) {
-        if (pgErrorCode(err) !== PG_UNIQUE_VIOLATION) throw err;
+        if (!isNightsTaken(err)) throw err;
         return "refund" as const;
       }
     }

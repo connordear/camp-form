@@ -21,6 +21,7 @@ import {
 } from "@/lib/services/booking-service";
 import {
   getActiveSites,
+  getAmenities,
   getCampgroundSettings,
 } from "@/lib/services/campground-service";
 import { CampgroundSearch } from "./components/campground-search";
@@ -39,7 +40,10 @@ type PageProps = {
 
 export default async function CampgroundPage({ searchParams }: PageProps) {
   const search = parseCampgroundSearch(await searchParams);
-  const settings = await getCampgroundSettings();
+  const [settings, amenities] = await Promise.all([
+    getCampgroundSettings(),
+    getAmenities(),
+  ]);
   const today = campgroundToday();
 
   const hasDates = !!(search.checkIn && search.checkOut);
@@ -65,6 +69,7 @@ export default async function CampgroundPage({ searchParams }: PageProps) {
       : (await getActiveSites()).map((site) => ({
           site,
           takenNights: [],
+          freeSpots: site.capacity,
           checked: false,
         }));
 
@@ -75,18 +80,22 @@ export default async function CampgroundPage({ searchParams }: PageProps) {
     (r) => r.checked && r.takenNights.length === 0,
   ).length;
   const browserRows: BrowserRow[] = rows.map(
-    ({ site, takenNights, checked }) => ({
+    ({ site, takenNights, freeSpots, checked }) => ({
       site: {
         id: site.id,
         name: site.name,
+        kind: site.kind,
+        capacity: site.capacity,
         features: site.features,
         description: site.description,
         maxOccupancy: site.maxOccupancy,
+        maxTrailerLength: site.maxTrailerLength,
         nightlyRate: site.nightlyRate,
         mapX: site.mapX,
         mapY: site.mapY,
       },
       takenNights,
+      freeSpots,
       checked,
       matches: search.features.every((f) => site.features.includes(f)),
     }),
@@ -156,6 +165,7 @@ export default async function CampgroundPage({ searchParams }: PageProps) {
 
         <SiteBrowser
           rows={browserRows}
+          amenities={amenities}
           nights={nights}
           checkIn={search.checkIn}
           checkOut={search.checkOut}

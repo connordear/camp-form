@@ -1,0 +1,1 @@
+ALTER TABLE "campsites" ADD COLUMN "max_trailer_length" integer;

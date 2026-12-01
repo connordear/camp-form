@@ -2,6 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatStayRange } from "@/lib/campground/booking";
 import {
   formatMonth,
   type GridSpan,
@@ -10,11 +11,13 @@ import {
   monthOf,
   shiftMonth,
 } from "@/lib/campground/calendar";
+import { addDays } from "@/lib/campground/dates";
 import type {
   GridNight,
   MonthGrid as MonthGridData,
 } from "@/lib/services/booking-admin-service";
 import { cn } from "@/lib/utils";
+import { AreaCell } from "./area-cell";
 
 const weekday = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
@@ -38,13 +41,22 @@ const HATCH = {
 };
 
 function nightKey(night: GridNight): string {
-  return night.kind === "booking"
-    ? `b:${night.bookingId}`
-    : `x:${night.reason}`;
+  if (night.kind === "booking") return `b:${night.bookingId}`;
+  // A stretch of nights with the same guests (and block) is one cell.
+  if (night.kind === "area")
+    return `a:${night.blockReason ?? ""}:${night.guests
+      .map((g) => g.bookingId)
+      .sort()
+      .join(",")}`;
+  return `x:${night.reason}`;
 }
 
 function spanLabel(night: GridNight): string {
   if (night.kind === "block") return `Blocked: ${night.reason}`;
+  if (night.kind === "area")
+    return `${night.guests.length} of ${night.capacity} spots booked${
+      night.blockReason !== null ? `, blocked: ${night.blockReason}` : ""
+    }`;
   const people = `${night.partySize} ${night.partySize === 1 ? "person" : "people"}`;
   const status = night.status === "pending" ? "awaiting payment" : "confirmed";
   return `${night.guestName}, ${people}, ${status}`;
@@ -52,8 +64,10 @@ function spanLabel(night: GridNight): string {
 
 function TakenCell({
   span,
+  siteName,
 }: {
   span: Extract<GridSpan<GridNight>, { kind: "taken" }>;
+  siteName: string;
 }) {
   const { item: night } = span;
   const label = spanLabel(night);
@@ -66,7 +80,12 @@ function TakenCell({
     <>
       {span.continuesBefore && <span aria-hidden>‹</span>}
       <span className="truncate">
-        {night.kind === "booking" ? night.guestName : night.reason}
+        {night.kind === "booking"
+          ? night.guestName
+          : night.kind === "area"
+            ? // Just the count, so it fits a one-night cell.
+              night.guests.length
+            : night.reason}
       </span>
       {span.continuesAfter && (
         <span aria-hidden className="ml-auto">
@@ -93,6 +112,28 @@ function TakenCell({
         >
           {text}
         </Link>
+      ) : night.kind === "area" ? (
+        <AreaCell
+          label={`${siteName}, ${formatStayRange(span.start, addDays(span.start, span.days))}: ${label}`}
+          title={`${siteName}, ${formatStayRange(span.start, addDays(span.start, span.days))}`}
+          guests={[...night.guests].sort((a, b) =>
+            a.guestName.localeCompare(b.guestName),
+          )}
+          capacity={night.capacity}
+          blockReason={night.blockReason}
+          className={cn(
+            shape,
+            "w-full cursor-pointer justify-center tabular-nums outline-offset-2 hover:opacity-90",
+            night.blockReason !== null
+              ? "border text-muted-foreground"
+              : night.guests.length >= night.capacity
+                ? "bg-primary font-medium text-primary-foreground dark:ring-1 dark:ring-white/25"
+                : "border border-foreground/30 bg-muted font-medium text-foreground",
+          )}
+          style={night.blockReason !== null ? HATCH : undefined}
+        >
+          {text}
+        </AreaCell>
       ) : (
         <div
           title={label}
@@ -237,7 +278,11 @@ export function MonthGrid({
                             )}
                           />
                         ) : (
-                          <TakenCell key={span.start} span={span} />
+                          <TakenCell
+                            key={span.start}
+                            span={span}
+                            siteName={site.name}
+                          />
                         ),
                       )}
                     </tr>
@@ -260,6 +305,12 @@ export function MonthGrid({
             <span className="size-3 rounded-sm border" style={HATCH} />
             Blocked
           </li>
+          {grid.sites.some((s) => s.kind === "area") && (
+            <li className="flex items-center gap-1.5">
+              <span className="size-3 rounded-sm border border-foreground/30 bg-muted" />
+              Shared area: spots booked (solid when full), click for guests
+            </li>
+          )}
           <li>
             Bars run from the first night to the last; check-out is the next
             morning.

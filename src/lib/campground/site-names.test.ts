@@ -62,6 +62,8 @@ describe("siteMarkerLabel", () => {
     expect(siteMarkerLabel("Site 7")).toBe("7");
     expect(siteMarkerLabel("Site 09")).toBe("9");
     expect(siteMarkerLabel("Lakeside")).toBe("Lak");
+    expect(siteMarkerLabel("Site A")).toBe("A");
+    expect(siteMarkerLabel("site l")).toBe("L");
   });
 });
 

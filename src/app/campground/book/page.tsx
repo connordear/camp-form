@@ -155,6 +155,12 @@ export default async function BookPage({ searchParams }: PageProps) {
                 <p className="text-muted-foreground">{site.description}</p>
               )}
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                {site.maxTrailerLength !== null && (
+                  <>
+                    <dt className="text-muted-foreground">Trailers</dt>
+                    <dd>Up to {site.maxTrailerLength} ft</dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">Check-in</dt>
                 <dd>From {formatClockTime(settings.checkInTime)}</dd>
                 <dt className="text-muted-foreground">Check-out</dt>

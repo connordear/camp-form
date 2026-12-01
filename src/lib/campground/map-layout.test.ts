@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cropToPoints, FULL_CROP } from "./map-layout";
+import { cropToPoints, FULL_CROP, zoomCrop } from "./map-layout";
 
 describe("cropToPoints", () => {
   test("no points shows the whole drawing", () => {
@@ -39,5 +39,17 @@ describe("cropToPoints", () => {
       { x: 100, y: 100 },
     ]);
     expect(crop).toEqual(FULL_CROP);
+  });
+});
+
+describe("zoomCrop", () => {
+  test("shrinks the view about its centre, keeping its shape", () => {
+    const z = zoomCrop({ x: 10, y: 20, width: 40, height: 60 }, 2);
+    expect(z).toEqual({ x: 20, y: 35, width: 20, height: 30 });
+  });
+
+  test("never zooms out", () => {
+    const crop = { x: 10, y: 20, width: 40, height: 60 };
+    expect(zoomCrop(crop, 0.5)).toBe(crop);
   });
 });

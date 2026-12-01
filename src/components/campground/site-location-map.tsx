@@ -1,4 +1,8 @@
-import { type MapSite, SiteMap } from "@/components/campground/site-map";
+import {
+  type MapAmenity,
+  type MapSite,
+  SiteMap,
+} from "@/components/campground/site-map";
 import {
   Card,
   CardContent,
@@ -9,11 +13,16 @@ import {
 
 interface SiteLocationMapProps {
   sites: MapSite[];
+  amenities?: MapAmenity[];
   siteId: string;
 }
 
 /** "Where is my site": the map with one site highlighted, nothing to click. */
-export function SiteLocationMap({ sites, siteId }: SiteLocationMapProps) {
+export function SiteLocationMap({
+  sites,
+  amenities,
+  siteId,
+}: SiteLocationMapProps) {
   const site = sites.find((s) => s.id === siteId);
   if (!site || site.mapX === null || site.mapY === null) return null;
   return (
@@ -26,13 +35,15 @@ export function SiteLocationMap({ sites, siteId }: SiteLocationMapProps) {
       </CardHeader>
       <CardContent>
         <SiteMap
-          sites={sites.map(({ id, name, features, mapX, mapY }) => ({
+          sites={sites.map(({ id, name, kind, features, mapX, mapY }) => ({
             id,
             name,
+            kind,
             features,
             mapX,
             mapY,
           }))}
+          amenities={amenities}
           selectedId={siteId}
           label={`Campground map with ${site.name} highlighted.`}
         />

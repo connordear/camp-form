@@ -1,9 +1,10 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { UserError, withUserErrors } from "@/lib/action-result";
 import { adminAction } from "@/lib/auth-helpers";
+import { campgroundToday } from "@/lib/campground/dates";
 import {
   clampMapPercent,
   duplicateSiteName,
@@ -14,11 +15,18 @@ import {
   PG_UNIQUE_VIOLATION,
   pgErrorCode,
 } from "@/lib/data/pg-errors";
-import { campsites } from "@/lib/data/schema";
+import {
+  AMENITY_KINDS,
+  type AmenityKind,
+  bookingNights,
+  campgroundAmenities,
+  campsites,
+} from "@/lib/data/schema";
 import { getAllSites } from "@/lib/services/campground-service";
 import {
   campsiteFormSchema,
   campsiteUpdateSchema,
+  campsiteValuesForKind,
 } from "@/lib/types/campground-schemas";
 
 const SITES_PATH = "/admin/campground/sites";
@@ -37,7 +45,7 @@ function nameTakenError(name: string): UserError {
 
 export const createSite = adminAction(
   withUserErrors(async (data: unknown) => {
-    const validated = campsiteFormSchema.parse(data);
+    const validated = campsiteValuesForKind(campsiteFormSchema.parse(data));
     try {
       const [site] = await db.insert(campsites).values(validated).returning();
       revalidatePath(SITES_PATH);
@@ -51,7 +59,33 @@ export const createSite = adminAction(
 
 export const updateSite = adminAction(
   withUserErrors(async (data: unknown) => {
-    const { id, ...values } = campsiteUpdateSchema.parse(data);
+    const { id, ...values } = campsiteValuesForKind(
+      campsiteUpdateSchema.parse(data),
+    );
+    // Sites and areas store their nights differently (see claimNights), so
+    // a site's kind stays put while it has nights still to come.
+    const [current] = await db
+      .select({ kind: campsites.kind })
+      .from(campsites)
+      .where(eq(campsites.id, id));
+    if (!current) throw new UserError("Site not found");
+    if (current.kind !== values.kind) {
+      const [upcoming] = await db
+        .select({ night: bookingNights.night })
+        .from(bookingNights)
+        .where(
+          and(
+            eq(bookingNights.siteId, id),
+            gte(bookingNights.night, campgroundToday()),
+          ),
+        )
+        .limit(1);
+      if (upcoming) {
+        throw new UserError(
+          "This site has upcoming bookings or blocked nights, so it can't switch between a site and a shared area. Cancel or unblock them first, or add a new one instead.",
+        );
+      }
+    }
     try {
       const [site] = await db
         .update(campsites)
@@ -109,6 +143,9 @@ export const duplicateSite = adminAction(
             features: site.features,
             nightlyRate: site.nightlyRate,
             maxOccupancy: site.maxOccupancy,
+            maxTrailerLength: site.maxTrailerLength,
+            kind: site.kind,
+            capacity: site.capacity,
             description: site.description,
             isActive: site.isActive,
             sortOrder: Math.max(...sites.map((s) => s.sortOrder)) + 1,
@@ -182,4 +219,89 @@ export const setSiteMapPosition = adminAction(
       return site;
     },
   ),
+);
+
+function parseMapPoint(mapX: unknown, mapY: unknown) {
+  const x = Number(mapX);
+  const y = Number(mapY);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new UserError("Invalid map position");
+  }
+  return { mapX: clampMapPercent(x), mapY: clampMapPercent(y) };
+}
+
+function revalidateMaps() {
+  revalidatePath(SITES_PATH);
+  revalidatePath("/campground", "layout");
+  revalidatePath("/admin/campground/bookings", "layout");
+}
+
+/** Add a washroom, picnic area and the like to the map. */
+export const createAmenity = adminAction(
+  withUserErrors(
+    async ({
+      kind,
+      mapX,
+      mapY,
+    }: {
+      kind: AmenityKind;
+      mapX: number;
+      mapY: number;
+    }) => {
+      if (!AMENITY_KINDS.includes(kind)) {
+        throw new UserError("Unknown amenity");
+      }
+      const [amenity] = await db
+        .insert(campgroundAmenities)
+        .values({ kind, ...parseMapPoint(mapX, mapY) })
+        .returning();
+      revalidateMaps();
+      return amenity;
+    },
+  ),
+);
+
+/** Move an amenity, or rename it (an empty label falls back to its kind). */
+export const updateAmenity = adminAction(
+  withUserErrors(
+    async ({
+      id,
+      ...changes
+    }: {
+      id: string;
+      mapX?: number;
+      mapY?: number;
+      label?: string | null;
+    }) => {
+      const values: Partial<typeof campgroundAmenities.$inferInsert> = {};
+      if (changes.mapX !== undefined || changes.mapY !== undefined) {
+        Object.assign(values, parseMapPoint(changes.mapX, changes.mapY));
+      }
+      if (changes.label !== undefined) {
+        const label = String(changes.label ?? "").trim();
+        if (label.length > 60) throw new UserError("That name is too long");
+        values.label = label || null;
+      }
+      const [amenity] = await db
+        .update(campgroundAmenities)
+        .set(values)
+        .where(eq(campgroundAmenities.id, String(id)))
+        .returning();
+      if (!amenity) throw new UserError("Amenity not found");
+      revalidateMaps();
+      return amenity;
+    },
+  ),
+);
+
+export const deleteAmenity = adminAction(
+  withUserErrors(async (id: string) => {
+    const [amenity] = await db
+      .delete(campgroundAmenities)
+      .where(eq(campgroundAmenities.id, String(id)))
+      .returning();
+    if (!amenity) throw new UserError("Amenity not found");
+    revalidateMaps();
+    return amenity;
+  }),
 );

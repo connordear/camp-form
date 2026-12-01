@@ -35,6 +35,7 @@ import {
 } from "@/lib/services/booking-service";
 import {
   getActiveSites,
+  getAmenities,
   getCampgroundSettings,
 } from "@/lib/services/campground-service";
 import { stripe } from "@/lib/stripe";
@@ -93,9 +94,10 @@ export default async function BookingPage({ params, searchParams }: PageProps) {
     booking = (await getUserBooking(session.user.id, id)) ?? booking;
   }
 
-  const [settings, activeSites] = await Promise.all([
+  const [settings, activeSites, amenities] = await Promise.all([
     getCampgroundSettings(),
     getActiveSites(),
+    getAmenities(),
   ]);
   // The booked site is shown even if it has since been made inactive.
   const mapSites = activeSites.some((s) => s.id === booking.siteId)
@@ -249,7 +251,11 @@ export default async function BookingPage({ params, searchParams }: PageProps) {
       </Card>
 
       {(booking.status === "confirmed" || booking.status === "pending") && (
-        <SiteLocationMap sites={mapSites} siteId={booking.siteId} />
+        <SiteLocationMap
+          sites={mapSites}
+          amenities={amenities}
+          siteId={booking.siteId}
+        />
       )}
 
       {booking.status === "confirmed" && (

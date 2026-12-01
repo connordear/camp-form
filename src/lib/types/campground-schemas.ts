@@ -12,7 +12,11 @@ import {
 import { z } from "zod";
 import { isDateString } from "@/lib/campground/dates";
 import { validateTiers } from "@/lib/campground/policy";
-import { CAMPSITE_FEATURES, type CampsiteFeature } from "@/lib/data/schema";
+import {
+  CAMPSITE_FEATURES,
+  CAMPSITE_KINDS,
+  type CampsiteFeature,
+} from "@/lib/data/schema";
 
 export const CAMPSITE_FEATURE_LABELS: Record<CampsiteFeature, string> = {
   power: "Power",
@@ -41,6 +45,8 @@ export const CAMPSITE_FEATURE_ICONS: Record<CampsiteFeature, LucideIcon> = {
 // with extra digits is a form error and not a failed insert.
 const MAX_NIGHTLY_RATE_CENTS = 10_000_000; // $100,000
 const MAX_OCCUPANCY = 1000;
+const MAX_TRAILER_LENGTH_FEET = 100;
+const MAX_AREA_SPOTS = 500;
 const MAX_SORT_ORDER = 1_000_000;
 const MAX_STAY_NIGHTS = 365;
 const MAX_ADVANCE_DAYS = 3650;
@@ -65,6 +71,18 @@ export const campsiteFormSchema = z.object({
     .int("Must be a whole number")
     .min(1, "At least 1 person")
     .max(MAX_OCCUPANCY, `At most ${MAX_OCCUPANCY} people`),
+  kind: z.enum(CAMPSITE_KINDS),
+  capacity: z
+    .number({ error: "Enter a number of spots" })
+    .int("Must be a whole number")
+    .min(1, "At least 1 spot")
+    .max(MAX_AREA_SPOTS, `At most ${MAX_AREA_SPOTS} spots`),
+  maxTrailerLength: z
+    .number({ error: "Enter a length in feet" })
+    .int("Must be a whole number of feet")
+    .min(1, "At least 1 ft")
+    .max(MAX_TRAILER_LENGTH_FEET, `At most ${MAX_TRAILER_LENGTH_FEET} ft`)
+    .nullable(),
   description: z.string().nullable(),
   sortOrder: z
     .number({ error: "Enter a number" })
@@ -79,6 +97,18 @@ export const campsiteUpdateSchema = campsiteFormSchema.extend({
 });
 
 export type CampsiteFormData = z.infer<typeof campsiteFormSchema>;
+
+/**
+ * What to store for a site of its kind: a site takes one booking a night,
+ * and an area (tents) has no trailer length.
+ */
+export function campsiteValuesForKind<T extends CampsiteFormData>(
+  values: T,
+): T {
+  return values.kind === "site"
+    ? { ...values, capacity: 1 }
+    : { ...values, maxTrailerLength: null };
+}
 export type CampsiteUpdateData = z.infer<typeof campsiteUpdateSchema>;
 
 const dateString = z

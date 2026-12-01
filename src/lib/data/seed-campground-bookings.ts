@@ -9,6 +9,11 @@
 // cancelling one only records the refund.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import {
+  AREA_BLOCK_SLOT,
+  assignSlots,
+  type TakenNight,
+} from "@/lib/campground/capacity";
+import {
   addDays,
   campgroundToday,
   nightsBetween,
@@ -333,19 +338,25 @@ async function seedManyBookings(sites: Site[], today: string, now: Date) {
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
   const guest = () => `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`;
 
-  const taken = new Set(
-    (
-      await db
-        .select({
-          siteId: schema.bookingNights.siteId,
-          night: schema.bookingNights.night,
-        })
-        .from(schema.bookingNights)
-    ).map((n) => `${n.siteId}|${n.night}`),
-  );
+  // What is on each site's nights so far, to pick free spots as the app does.
+  const taken = new Map<string, TakenNight[]>();
+  for (const n of await db
+    .select({
+      siteId: schema.bookingNights.siteId,
+      night: schema.bookingNights.night,
+      slot: schema.bookingNights.slot,
+      bookingId: schema.bookingNights.bookingId,
+    })
+    .from(schema.bookingNights)) {
+    taken.set(n.siteId, [...(taken.get(n.siteId) ?? []), n]);
+  }
 
   type Row = typeof schema.bookings.$inferInsert;
-  const rows: Array<{ booking: Row; site: Site; nights: string[] }> = [];
+  const rows: Array<{
+    booking: Row;
+    site: Site;
+    nights: Array<{ night: string; slot: number }>;
+  }> = [];
   const add = (
     site: Site,
     from: number,
@@ -356,8 +367,22 @@ async function seedManyBookings(sites: Site[], today: string, now: Date) {
     const checkOut = addDays(checkIn, nightCount);
     const nights = nightsBetween(checkIn, checkOut);
     const holds = status === "confirmed";
-    if (holds && nights.some((n) => taken.has(`${site.id}|${n}`))) return;
-    if (holds) for (const n of nights) taken.add(`${site.id}|${n}`);
+    const siteTaken = taken.get(site.id) ?? [];
+    const slots = holds
+      ? assignSlots(nights, siteTaken, site.capacity)
+      : new Map<string, number>();
+    if (!slots) return;
+    if (holds) {
+      const placeholder = `new-${rows.length}`;
+      taken.set(site.id, [
+        ...siteTaken,
+        ...nights.map((night) => ({
+          night,
+          slot: slots.get(night) ?? 0,
+          bookingId: placeholder,
+        })),
+      ]);
+    }
 
     const name = guest();
     const subtotal = site.nightlyRate * nightCount;
@@ -369,7 +394,9 @@ async function seedManyBookings(sites: Site[], today: string, now: Date) {
     );
     rows.push({
       site,
-      nights: holds ? nights : [],
+      nights: holds
+        ? nights.map((night) => ({ night, slot: slots.get(night) ?? 0 }))
+        : [],
       booking: {
         siteId: site.id,
         userId: null,
@@ -404,7 +431,24 @@ async function seedManyBookings(sites: Site[], today: string, now: Date) {
     });
   };
 
-  for (const site of sites.filter((s) => s.isActive)) {
+  // Shared areas (the tent area) hold many stays at once: a few arrivals
+  // most days, overlapping each other, and one weekend filled right up.
+  for (const area of sites.filter((s) => s.isActive && s.kind === "area")) {
+    for (let day = -90; day < 90; day++) {
+      const arrivals = Math.floor(random() * 4);
+      for (let i = 0; i < arrivals; i++)
+        add(area, day, 1 + Math.floor(random() * 4), "confirmed");
+    }
+    // The first Friday three weeks or more out, for two nights.
+    let fullFriday = 21;
+    while (
+      new Date(`${addDays(today, fullFriday)}T00:00:00Z`).getUTCDay() !== 5
+    )
+      fullFriday++;
+    for (let i = 0; i < area.capacity; i++)
+      add(area, fullFriday, 2, "confirmed");
+  }
+  for (const site of sites.filter((s) => s.isActive && s.kind === "site")) {
     let day = -90 + Math.floor(random() * 4);
     while (day < 90) {
       const nightCount = 1 + Math.floor(random() * 4);
@@ -424,9 +468,10 @@ async function seedManyBookings(sites: Site[], today: string, now: Date) {
       .values(rows.map((r) => r.booking))
       .returning({ id: schema.bookings.id });
     const nights = rows.flatMap((r, i) =>
-      r.nights.map((night) => ({
+      r.nights.map(({ night, slot }) => ({
         siteId: r.site.id,
         night,
+        slot,
         bookingId: ids[i].id,
         price: r.site.nightlyRate,
       })),
@@ -506,9 +551,14 @@ async function seedCampgroundBookings({ many = false } = {}) {
     const holdsNights =
       plan.status === "confirmed" || plan.status === "pending";
 
+    let slots: Map<string, number> | null = new Map();
     if (holdsNights) {
       const taken = await db
-        .select({ night: schema.bookingNights.night })
+        .select({
+          night: schema.bookingNights.night,
+          slot: schema.bookingNights.slot,
+          bookingId: schema.bookingNights.bookingId,
+        })
         .from(schema.bookingNights)
         .where(
           and(
@@ -516,7 +566,8 @@ async function seedCampgroundBookings({ many = false } = {}) {
             inArray(schema.bookingNights.night, nights),
           ),
         );
-      if (taken.length > 0) {
+      slots = assignSlots(nights, taken, site.capacity);
+      if (!slots) {
         console.log(
           `   ⏭  ${site.name} is already taken ${checkIn} to ${checkOut}, skipping ${plan.guest}`,
         );
@@ -577,6 +628,7 @@ async function seedCampgroundBookings({ many = false } = {}) {
         nights.map((night) => ({
           siteId: site.id,
           night,
+          slot: slots?.get(night) ?? 0,
           bookingId: booking.id,
           price: site.nightlyRate,
         })),
@@ -598,6 +650,7 @@ async function seedCampgroundBookings({ many = false } = {}) {
         nights.map((night) => ({
           siteId: site.id,
           night,
+          slot: site.kind === "area" ? AREA_BLOCK_SLOT : 0,
           bookingId: null,
           blockReason: BLOCK_MARKER,
         })),

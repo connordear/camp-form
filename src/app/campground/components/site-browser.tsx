@@ -2,6 +2,7 @@
 
 import {
   CalendarIcon,
+  CaravanIcon,
   ListIcon,
   MapIcon,
   TentIcon,
@@ -12,6 +13,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { FeatureIcons } from "@/components/campground/feature-icons";
 import {
+  type MapAmenity,
   type MapSite,
   type MarkerState,
   SiteMap,
@@ -21,16 +23,20 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { nightsLabel, stayCost } from "@/lib/campground/booking";
 import { formatCents } from "@/lib/campground/money";
-import type { CampsiteFeature } from "@/lib/data/schema";
+import type { CampsiteFeature, CampsiteKind } from "@/lib/data/schema";
 import { cn } from "@/lib/utils";
 import { campgroundHref, siteRowId } from "../search-params";
 
 export type BrowserSite = {
   id: string;
   name: string;
+  kind: CampsiteKind;
+  /** Spots on an area; 1 on a site. */
+  capacity: number;
   features: CampsiteFeature[];
   description: string | null;
   maxOccupancy: number;
+  maxTrailerLength: number | null;
   nightlyRate: number;
   mapX: number | null;
   mapY: number | null;
@@ -39,6 +45,8 @@ export type BrowserSite = {
 export type BrowserRow = {
   site: BrowserSite;
   takenNights: string[];
+  /** Bookings it can still take for the whole stay (spots, on an area). */
+  freeSpots: number;
   /** Availability was looked up for the chosen dates. */
   checked: boolean;
   /** Has every feature in the filter. */
@@ -47,6 +55,8 @@ export type BrowserRow = {
 
 interface SiteBrowserProps {
   rows: BrowserRow[];
+  /** Washrooms, showers and so on, drawn on the map. */
+  amenities: MapAmenity[];
   nights: number | null;
   checkIn: string | null;
   checkOut: string | null;
@@ -76,6 +86,7 @@ function markerState(row: BrowserRow): MarkerState {
  */
 export function SiteBrowser({
   rows,
+  amenities,
   nights,
   checkIn,
   checkOut,
@@ -88,13 +99,21 @@ export function SiteBrowser({
   const [view, setView] = useState<"list" | "map">("list");
   const listScroller = useRef<HTMLDivElement>(null);
 
-  const listed = rows.filter((r) => r.matches);
+  // Shared areas (the tent area) first, as they are a different kind of
+  // stay; then free sites, so guests see their options at a glance;
+  // otherwise the admin's order. Array.sort is stable.
+  const rank = (r: BrowserRow) =>
+    (r.site.kind === "area" ? 0 : 2) + (isAvailable(r) ? 0 : 1);
+  const listed = rows
+    .filter((r) => r.matches)
+    .sort((a, b) => rank(a) - rank(b));
   const hasMap = rows.some((r) => r.site.mapX !== null && r.site.mapY !== null);
   const selectedRow = rows.find((r) => r.site.id === selectedId) ?? null;
 
   const mapSites: MapSite[] = rows.map(({ site }) => ({
     id: site.id,
     name: site.name,
+    kind: site.kind,
     features: site.features,
     mapX: site.mapX,
     mapY: site.mapY,
@@ -243,6 +262,7 @@ export function SiteBrowser({
           <SiteMap
             fit="sites"
             sites={mapSites}
+            amenities={amenities}
             states={states}
             selectedId={selectedId}
             highlightedId={hoveredRowId}
@@ -335,7 +355,10 @@ function SiteSummary({
         <UsersIcon className="size-3.5" aria-hidden />
         Up to {site.maxOccupancy}{" "}
         {site.maxOccupancy === 1 ? "person" : "people"}
+        {site.kind === "area" && " per spot"}
       </p>
+      <TrailerLength feet={site.maxTrailerLength} />
+      <AreaSpots site={site} />
       {available ? (
         <Button asChild size="sm" className="mt-1 w-full">
           <Link
@@ -345,7 +368,7 @@ function SiteSummary({
               checkOut,
             })}
           >
-            Book {site.name}
+            {site.kind === "area" ? "Book a spot" : `Book ${site.name}`}
           </Link>
         </Button>
       ) : needsDates ? (
@@ -365,6 +388,21 @@ function AvailabilityBadge({
   nights: number | null;
 }) {
   if (!row.checked) return null;
+  if (row.site.kind === "area") {
+    if (isAvailable(row))
+      return (
+        <Badge className="bg-green-600 text-white">
+          {row.freeSpots} {row.freeSpots === 1 ? "spot" : "spots"} left
+        </Badge>
+      );
+    return (
+      <Badge variant="secondary">
+        {row.takenNights.length === nights
+          ? "Full"
+          : `Full ${row.takenNights.length} of ${nights} nights`}
+      </Badge>
+    );
+  }
   if (isAvailable(row))
     return <Badge className="bg-green-600 text-white">Available</Badge>;
   return (
@@ -447,7 +485,10 @@ function SiteRow({
           <UsersIcon className="size-3.5" aria-hidden />
           Up to {site.maxOccupancy}{" "}
           {site.maxOccupancy === 1 ? "person" : "people"}
+          {site.kind === "area" && " per spot"}
         </span>
+        <TrailerLength feet={site.maxTrailerLength} />
+        <AreaSpots site={site} />
       </div>
       {site.description && (
         <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
@@ -469,7 +510,11 @@ function SiteRow({
                   checkIn,
                   checkOut,
                 })}
-                aria-label={`Book ${site.name}`}
+                aria-label={
+                  site.kind === "area"
+                    ? `Book a spot in ${site.name}`
+                    : `Book ${site.name}`
+                }
               >
                 Book
               </Link>
@@ -478,5 +523,26 @@ function SiteRow({
         </div>
       )}
     </li>
+  );
+}
+
+function TrailerLength({ feet }: { feet: number | null }) {
+  if (feet === null) return null;
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <CaravanIcon className="size-3.5" aria-hidden />
+      Trailers up to {feet} ft
+    </span>
+  );
+}
+
+/** "Shared area, 50 spots", so an area reads as more than one site. */
+function AreaSpots({ site }: { site: BrowserSite }) {
+  if (site.kind !== "area") return null;
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <TentIcon className="size-3.5" aria-hidden />
+      Shared area, {site.capacity} {site.capacity === 1 ? "spot" : "spots"}
+    </span>
   );
 }

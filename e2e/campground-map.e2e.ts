@@ -33,7 +33,7 @@ test.afterEach(async () => {
 test.describe("admin", () => {
   test.use({ storageState: authFile("admin") });
 
-  test("places a site on the map, nudges it and takes it off", async ({
+  test("places a site on the map, nudges and drags it, and takes it off", async ({
     page,
   }) => {
     await createE2ESite({ name: SITE_NAME, features: ["power"] });
@@ -72,9 +72,38 @@ test.describe("admin", () => {
       1,
     );
 
-    await page
-      .getByRole("button", { name: `Take ${SITE_NAME} off the map` })
-      .click();
+    // Dragging moves it.
+    const nudged = await getSiteByName(SITE_NAME);
+    const from = await marker.boundingBox();
+    if (!from) throw new Error("marker not visible");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+      from.x + from.width / 2 + box.width * 0.1,
+      from.y + from.height / 2,
+      { steps: 5 },
+    );
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await getSiteByName(SITE_NAME))?.mapX)
+      .toBeCloseTo((nudged.mapX as number) + 10, 0);
+    expect((await getSiteByName(SITE_NAME)).mapY).toBeCloseTo(
+      nudged.mapY as number,
+      0,
+    );
+
+    const takeOff = page.getByRole("button", {
+      name: `Take ${SITE_NAME} off the map`,
+    });
+    // A click on the map away from the markers clears the selection.
+    await page.mouse.click(box.x + box.width * 0.75, box.y + box.height * 0.2);
+    await expect(takeOff).toHaveCount(0);
+    await expect
+      .poll(async () => (await getSiteByName(SITE_NAME))?.mapX)
+      .toBeCloseTo((nudged.mapX as number) + 10, 0);
+
+    await marker.click();
+    await takeOff.click();
     await expect(marker).toHaveCount(0);
     await expect
       .poll(async () => (await getSiteByName(SITE_NAME))?.mapX ?? null)

@@ -37,3 +37,20 @@ export function cropToPoints(
   const [y, height] = span(Math.min(...ys), Math.max(...ys), padY, minHeight);
   return { x, y, width, height };
 }
+
+/**
+ * The same view zoomed in by `factor` about its centre: a smaller part of the
+ * drawing in a frame of the same shape, so the drawing comes out larger next
+ * to the fixed-size markers.
+ */
+export function zoomCrop(crop: Crop, factor: number): Crop {
+  if (factor <= 1) return crop;
+  const width = crop.width / factor;
+  const height = crop.height / factor;
+  return {
+    x: crop.x + (crop.width - width) / 2,
+    y: crop.y + (crop.height - height) / 2,
+    width,
+    height,
+  };
+}

@@ -117,6 +117,7 @@ export function SitesList({
                   <TableHead>Features</TableHead>
                   <TableHead className="text-right">Nightly rate</TableHead>
                   <TableHead className="text-right">Max people</TableHead>
+                  <TableHead className="text-right">Max trailer</TableHead>
                   <TableHead className="text-right">Bookings</TableHead>
                   <TableHead>Active</TableHead>
                   <TableHead className="sr-only">Actions</TableHead>
@@ -132,6 +133,12 @@ export function SitesList({
                     >
                       <TableCell>
                         <div className="font-medium">{site.name}</div>
+                        {site.kind === "area" && (
+                          <div className="text-xs text-muted-foreground">
+                            Shared area, {site.capacity}{" "}
+                            {site.capacity === 1 ? "spot" : "spots"}
+                          </div>
+                        )}
                         {site.description && (
                           <div className="text-xs text-muted-foreground line-clamp-1 max-w-xs">
                             {site.description}
@@ -153,6 +160,13 @@ export function SitesList({
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {site.maxOccupancy}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {site.maxTrailerLength === null ? (
+                          <span className="text-muted-foreground">–</span>
+                        ) : (
+                          `${site.maxTrailerLength} ft`
+                        )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {bookingCount}

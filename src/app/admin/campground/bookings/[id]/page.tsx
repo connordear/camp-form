@@ -20,7 +20,7 @@ import { CAMPGROUND_TIMEZONE, daysUntil } from "@/lib/campground/dates";
 import { formatCents } from "@/lib/campground/money";
 import { getAdminBooking } from "@/lib/services/booking-admin-service";
 import { policyRefund } from "@/lib/services/booking-service";
-import { getAllSites } from "@/lib/services/campground-service";
+import { getAllSites, getAmenities } from "@/lib/services/campground-service";
 import { AdminNotesForm } from "./components/admin-notes-form";
 import { CancelBookingDialog } from "./components/cancel-booking-dialog";
 
@@ -49,9 +49,10 @@ function Row({
 
 async function AdminBookingPage({ params }: PageProps) {
   const { id } = await params;
-  const [booking, allSites] = await Promise.all([
+  const [booking, allSites, amenities] = await Promise.all([
     getAdminBooking(id),
     getAllSites(),
+    getAmenities(),
   ]);
   if (!booking) notFound();
   const mapSites = allSites.filter(
@@ -216,7 +217,11 @@ async function AdminBookingPage({ params }: PageProps) {
         </Card>
       </div>
 
-      <SiteLocationMap sites={mapSites} siteId={booking.siteId} />
+      <SiteLocationMap
+        sites={mapSites}
+        amenities={amenities}
+        siteId={booking.siteId}
+      />
 
       <Card>
         <CardHeader>
