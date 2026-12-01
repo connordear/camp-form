@@ -80,7 +80,7 @@ function StepMarker({
             : "border-dashed text-muted-foreground",
         )}
       >
-        <LockIcon className="size-3" aria-hidden />
+        <LockIcon className="size-3 text-current" aria-hidden />
       </span>
     );
   }
@@ -94,7 +94,7 @@ function StepMarker({
             "ring-2 ring-green-600/40 ring-offset-2 ring-offset-background",
         )}
       >
-        <CheckIcon className="size-3.5" aria-hidden />
+        <CheckIcon className="size-3.5 text-current" aria-hidden />
       </span>
     );
   }
@@ -199,7 +199,7 @@ export default function RegistrationStepBar({
               data-status={s.progress.state}
               title={s.note ?? undefined}
               className={cn(
-                "relative flex h-full flex-col items-center gap-1 rounded-md px-1 py-2 text-center text-xs font-medium transition-colors",
+                "relative flex h-full flex-col items-center gap-4 rounded-md px-1 pt-2 pb-2 text-center text-xs font-medium transition-colors",
                 s.active
                   ? "text-foreground after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground"
                   : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -208,7 +208,7 @@ export default function RegistrationStepBar({
               <StepMarker {...s} />
               <span>{s.label}</span>
               {s.note && (
-                <span className="w-full truncate font-normal text-muted-foreground">
+                <span className="-mt-3 w-full truncate font-normal text-muted-foreground">
                   {s.note}
                 </span>
               )}
