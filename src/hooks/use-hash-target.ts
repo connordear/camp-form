@@ -17,7 +17,7 @@ export function useHashTarget(id: string | undefined, onTarget: () => void) {
     if (!id) return;
     let lastHash = "";
     const check = () => {
-      const hash = decodeURIComponent(window.location.hash.slice(1));
+      const hash = readHash();
       if (hash === lastHash) return;
       lastHash = hash;
       if (hash === id) onTargetRef.current();
@@ -33,4 +33,15 @@ export function useHashTarget(id: string | undefined, onTarget: () => void) {
       document.removeEventListener("click", checkSoon);
     };
   }, [id]);
+}
+
+/** The URL hash without its `#`, decoded. A malformed escape such as `#%`
+ * makes decodeURIComponent throw, so fall back to the raw text. */
+function readHash() {
+  const raw = window.location.hash.slice(1);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
