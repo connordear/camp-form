@@ -155,7 +155,6 @@ export default function OverviewForm({
                         <OverviewFieldGroup
                           form={form}
                           camps={camps}
-                          year={year}
                           fields={`campers[${i}]`}
                           canRemove={!withHistory.has(camper.id)}
                           onRemove={() => field.removeValue(i)}

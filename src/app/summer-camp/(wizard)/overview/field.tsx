@@ -77,12 +77,10 @@ export const OverviewFieldGroup = withFieldGroup({
   defaultValues: defaultCamperValues,
   props: {
     camps: [] as Camp[],
-    /** The camp year being registered for, shown on the camp picker. */
-    year: 0,
     canRemove: true,
     onRemove: () => {},
   },
-  render: ({ group, camps, year, canRemove, onRemove }) => {
+  render: ({ group, camps, canRemove, onRemove }) => {
     const camper = group.state.values;
     // Registrations here are this year's only; canRemove also covers
     // paid registrations from other years.
@@ -182,7 +180,6 @@ export const OverviewFieldGroup = withFieldGroup({
             return (
               <div className="flex flex-col gap-3 md:ml-5">
                 <Field>
-                  <FieldLabel>{year} registrations</FieldLabel>
                   {field.state.value?.map((reg, j) => {
                     const isDraft = reg.status === "draft";
 
