@@ -168,6 +168,51 @@ export async function createPaidBooking(input: {
   return booking;
 }
 
+/**
+ * A guest's hold whose checkout is still opening: pending, but with no Stripe
+ * session yet, as another tab leaves it for a moment mid-submit.
+ */
+export async function createOpeningHold(input: {
+  siteId: string;
+  userEmail: string;
+  checkIn: string;
+  checkOut: string;
+}): Promise<BookingRow> {
+  const { nightsBetween } = await import("@/lib/campground/dates");
+  const [owner] = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.email, input.userEmail));
+  const nights = nightsBetween(input.checkIn, input.checkOut);
+  const [booking] = await db
+    .insert(schema.bookings)
+    .values({
+      siteId: input.siteId,
+      userId: owner.id,
+      guestName: "Opening Guest",
+      guestEmail: input.userEmail,
+      guestPhone: "780-555-0123",
+      partySize: 2,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      status: "pending",
+      source: "online",
+      holdExpiresAt: new Date(Date.now() + 30 * 60_000),
+      subtotal: 4000 * nights.length,
+      cancellationTiers: [],
+    })
+    .returning();
+  await db.insert(schema.bookingNights).values(
+    nights.map((night) => ({
+      siteId: input.siteId,
+      night,
+      bookingId: booking.id,
+      price: 4000,
+    })),
+  );
+  return booking;
+}
+
 export async function getBooking(id: string) {
   const [row] = await db
     .select()

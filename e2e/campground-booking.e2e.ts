@@ -3,6 +3,7 @@ import { addDays, campgroundToday } from "@/lib/campground/dates";
 import { stripe } from "@/lib/stripe";
 import {
   createE2ESite,
+  createOpeningHold,
   deleteE2ESites,
   E2E_SITE_PREFIX,
   expireHoldNow,
@@ -146,20 +147,81 @@ test.describe("signed in", () => {
     }
   });
 
-  test("an expired hold frees the site", async ({ page }) => {
+  test("a guest's own hold stays bookable for them", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto(bookUrl());
+    await fillGuestDetails(page);
+    await page.getByRole("button", { name: "Continue to payment" }).click();
+    await expect(page.getByText(/holding this site for you/)).toBeVisible();
+    const [first] = await getBookingsForSite(siteId);
+
+    // Backing out to change their mind, the guest still sees the site free
+    // and can book it again, which releases the earlier hold.
+    await page.goto(searchUrl());
+    const card = siteCard(page);
+    await expect(card.getByText("Available")).toBeVisible();
+    await card.getByRole("link", { name: `Book ${SITE_NAME}` }).click();
+    await page.waitForURL(/\/campground\/book\?/);
+    await fillGuestDetails(page);
+    await page.getByRole("button", { name: "Continue to payment" }).click();
+    await expect(page.getByText(/holding this site for you/)).toBeVisible();
+
+    const bookings = await getBookingsForSite(siteId);
+    expect(bookings).toHaveLength(2);
+    expect(bookings.find((b) => b.id === first.id)?.status).toBe("expired");
+    expect(bookings.filter((b) => b.status === "pending")).toHaveLength(1);
+    expect(await getNightsForSite(siteId)).toHaveLength(2);
+  });
+
+  test("a checkout still opening in another tab is not called paid", async ({
+    page,
+  }) => {
+    // Another tab has just claimed these nights and is still opening its
+    // checkout, so the hold has no Stripe session yet.
+    const opening = await createOpeningHold({
+      siteId,
+      userEmail: USERS.user.email,
+      checkIn,
+      checkOut,
+    });
+
+    await page.goto(bookUrl());
+    await fillGuestDetails(page);
+    await page.getByRole("button", { name: "Continue to payment" }).click();
+    const alert = page.getByRole("alert");
+    await expect(alert.getByText(/already booking these nights/)).toBeVisible();
+    await expect(alert.getByText(/already paid/)).toHaveCount(0);
+
+    // The other tab's hold is left alone and no second hold was made.
+    const bookings = await getBookingsForSite(siteId);
+    expect(bookings.map((b) => [b.id, b.status])).toEqual([
+      [opening.id, "pending"],
+    ]);
+  });
+
+  test("an expired hold frees the site", async ({ page, browser }) => {
     await page.goto(bookUrl());
     await fillGuestDetails(page);
     await page.getByRole("button", { name: "Continue to payment" }).click();
     await expect(page.getByText(/holding this site for you/)).toBeVisible();
 
-    await page.goto(searchUrl());
-    await expect(siteCard(page).getByText("Booked")).toBeVisible();
+    // Everyone else sees the held site as booked.
+    const other = await browser.newContext({
+      storageState: authFile("admin"),
+    });
+    try {
+      const otherPage = await other.newPage();
+      await otherPage.goto(searchUrl());
+      await expect(siteCard(otherPage).getByText("Booked")).toBeVisible();
 
-    const [booking] = await getBookingsForSite(siteId);
-    await expireHoldNow(booking.id);
+      const [booking] = await getBookingsForSite(siteId);
+      await expireHoldNow(booking.id);
 
-    await page.reload();
-    await expect(siteCard(page).getByText("Available")).toBeVisible();
+      await otherPage.reload();
+      await expect(siteCard(otherPage).getByText("Available")).toBeVisible();
+    } finally {
+      await other.close();
+    }
     const [after] = await getBookingsForSite(siteId);
     expect(after.status).toBe("expired");
     expect(await getNightsForSite(siteId)).toHaveLength(0);

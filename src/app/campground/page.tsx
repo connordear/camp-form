@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getSession } from "@/lib/auth-helpers";
 import {
   formatClockTime,
   formatStayRange,
@@ -40,9 +41,10 @@ type PageProps = {
 
 export default async function CampgroundPage({ searchParams }: PageProps) {
   const search = parseCampgroundSearch(await searchParams);
-  const [settings, amenities] = await Promise.all([
+  const [settings, amenities, session] = await Promise.all([
     getCampgroundSettings(),
     getAmenities(),
+    getSession(),
   ]);
   const today = campgroundToday();
 
@@ -64,6 +66,9 @@ export default async function CampgroundPage({ searchParams }: PageProps) {
           await getAvailability(
             search.checkIn as string,
             search.checkOut as string,
+            // A guest's own unpaid hold is released when they book again, so
+            // it must not hide the site from them (same as /campground/book).
+            { ignorePendingOf: session?.user.id },
           )
         ).map((r) => ({ ...r, checked: true }))
       : (await getActiveSites()).map((site) => ({

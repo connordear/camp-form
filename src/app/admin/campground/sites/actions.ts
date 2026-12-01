@@ -285,6 +285,9 @@ export const updateAmenity = adminAction(
         if (label.length > 60) throw new UserError("That name is too long");
         values.label = label || null;
       }
+      if (Object.keys(values).length === 0) {
+        throw new UserError("Nothing to change");
+      }
       const [amenity] = await db
         .update(campgroundAmenities)
         .set(values)

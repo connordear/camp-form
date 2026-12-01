@@ -73,7 +73,7 @@ export async function saveAddress(
         .where(and(eq(campers.id, forCamperId), eq(campers.userId, userId)));
     }
 
-    revalidatePath("/summer-camp/campers");
+    revalidatePath("/summer-camp/camper");
 
     return upsertedAddress;
   });

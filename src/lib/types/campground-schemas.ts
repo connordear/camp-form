@@ -50,6 +50,8 @@ const MAX_AREA_SPOTS = 500;
 const MAX_SORT_ORDER = 1_000_000;
 const MAX_STAY_NIGHTS = 365;
 const MAX_ADVANCE_DAYS = 3650;
+// Phone bookings are paid offline. Larger payments go through Stripe instead.
+const MAX_AMOUNT_PAID_CENTS = 100_000; // $1,000
 
 export const campsiteFormSchema = z.object({
   name: z
@@ -246,7 +248,11 @@ export const adminBookingSchema = bookingGuestSchema
     pricePaid: z
       .number({ error: "Enter the amount paid in dollars, e.g. 94.50" })
       .int("Enter dollars and cents, e.g. 94.50")
-      .min(0, "Cannot be negative"),
+      .min(0, "Cannot be negative")
+      .max(
+        MAX_AMOUNT_PAID_CENTS,
+        "Phone bookings are limited to $1,000. Take larger payments through Stripe.",
+      ),
     sendConfirmation: z.boolean(),
   })
   .refine((d) => !d.checkIn || !d.checkOut || d.checkOut > d.checkIn, {

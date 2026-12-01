@@ -71,9 +71,10 @@ export function CancelBookingDialog({
         toast.error(result.error);
         return;
       }
+      const { refundAmount } = result.data;
       const message =
-        amount > 0
-          ? `Booking cancelled, ${formatCents(amount)} refunded`
+        refundAmount > 0
+          ? `Booking cancelled, ${formatCents(refundAmount)} refunded`
           : "Booking cancelled";
       if (result.data.emailFailed) {
         toast.warning(`${message}, but the email to the guest failed`);

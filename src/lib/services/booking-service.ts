@@ -49,6 +49,13 @@ export const SITE_UNAVAILABLE_MESSAGE =
 export const OWN_HOLD_PAYING_MESSAGE =
   "You've already paid for these nights and we're confirming your payment now. Check My bookings in a minute before booking again.";
 
+/**
+ * Shown when the nights are held by the guest's own checkout that another tab
+ * (or a second click) is still opening.
+ */
+export const OWN_HOLD_OPENING_MESSAGE =
+  "You're already booking these nights in another tab or window. Finish paying there, or wait a minute and try again.";
+
 /** A problem the guest can fix. The message is safe to show them. */
 export class BookingError extends UserError {
   constructor(message: string) {
@@ -107,8 +114,18 @@ async function expirePendingBooking(bookingId: string) {
  * Cancel a user's unpaid holds (other than `except`), so one person cannot
  * hold several sites while browsing. A hold whose checkout has already been
  * paid is left for the webhook to confirm.
+ *
+ * With `bestEffort`, a hold that cannot be released (say Stripe errors on its
+ * old session) is logged and skipped instead of failing the caller. It still
+ * lapses on its own when its hold runs out.
  */
-async function releaseUserPendingBookings(userId: string, except?: string) {
+async function releaseUserPendingBookings(
+  userId: string,
+  {
+    except,
+    bestEffort = false,
+  }: { except?: string; bestEffort?: boolean } = {},
+) {
   const pending = await db
     .select({ id: bookings.id, stripeSessionId: bookings.stripeSessionId })
     .from(bookings)
@@ -121,29 +138,41 @@ async function releaseUserPendingBookings(userId: string, except?: string) {
     );
 
   for (const booking of pending) {
-    // No session yet means another createHold for this user (a second tab or
-    // a double submit) is still opening its checkout. Releasing it now would
-    // leave that checkout paying for a released hold. If it never gets a
-    // session, its hold lapses on its own.
-    if (!booking.stripeSessionId) continue;
-    const session = await stripe.checkout.sessions.retrieve(
-      booking.stripeSessionId,
-    );
-    if (session.status === "complete") continue;
-    if (session.status === "open") {
-      try {
-        await stripe.checkout.sessions.expire(booking.stripeSessionId);
-      } catch (err) {
-        // It may have been paid a moment ago; then the webhook confirms it.
-        const latest = await stripe.checkout.sessions.retrieve(
-          booking.stripeSessionId,
-        );
-        if (latest.status === "complete") continue;
-        throw err;
-      }
+    try {
+      await releasePendingBooking(booking);
+    } catch (err) {
+      if (!bestEffort) throw err;
+      console.error(`Could not release earlier hold ${booking.id}`, err);
     }
-    await expirePendingBooking(booking.id);
   }
+}
+
+async function releasePendingBooking(booking: {
+  id: string;
+  stripeSessionId: string | null;
+}) {
+  // No session yet means another createHold for this user (a second tab or
+  // a double submit) is still opening its checkout. Releasing it now would
+  // leave that checkout paying for a released hold. If it never gets a
+  // session, its hold lapses on its own.
+  if (!booking.stripeSessionId) return;
+  const session = await stripe.checkout.sessions.retrieve(
+    booking.stripeSessionId,
+  );
+  if (session.status === "complete") return;
+  if (session.status === "open") {
+    try {
+      await stripe.checkout.sessions.expire(booking.stripeSessionId);
+    } catch (err) {
+      // It may have been paid a moment ago; then the webhook confirms it.
+      const latest = await stripe.checkout.sessions.retrieve(
+        booking.stripeSessionId,
+      );
+      if (latest.status === "complete") return;
+      throw err;
+    }
+  }
+  await expirePendingBooking(booking.id);
 }
 
 export type HoldInput = {
@@ -158,14 +187,17 @@ export type HoldInput = {
 
 export type HoldResult = { bookingId: string; clientSecret: string };
 
-/** Whether any of these nights on this site are held by the user's own pending booking. */
-async function clashesWithOwnHold(
+/**
+ * The user's own pending booking holding any of these nights on this site, if
+ * there is one. `hasCheckout` is false while its checkout is still opening.
+ */
+async function ownClashingHold(
   userId: string,
   siteId: string,
   nights: string[],
-): Promise<boolean> {
+): Promise<{ hasCheckout: boolean } | null> {
   const [row] = await db
-    .select({ id: bookings.id })
+    .select({ stripeSessionId: bookings.stripeSessionId })
     .from(bookingNights)
     .innerJoin(bookings, eq(bookingNights.bookingId, bookings.id))
     .where(
@@ -177,7 +209,7 @@ async function clashesWithOwnHold(
       ),
     )
     .limit(1);
-  return row !== undefined;
+  return row ? { hasCheckout: row.stripeSessionId !== null } : null;
 }
 
 /**
@@ -257,7 +289,7 @@ export async function createHold(
     if (!isNightsTaken(err)) throw err;
     // The availability page hides the user's own holds, so the clash may be
     // their own earlier checkout for these nights. Release it and try again.
-    if (!(await clashesWithOwnHold(user.id, site.id, nights))) {
+    if (!(await ownClashingHold(user.id, site.id, nights))) {
       throw new BookingError(SITE_UNAVAILABLE_MESSAGE);
     }
     await releaseUserPendingBookings(user.id);
@@ -265,18 +297,27 @@ export async function createHold(
       bookingId = await claimHold();
     } catch (retryErr) {
       if (!isNightsTaken(retryErr)) throw retryErr;
-      // Still their own: a checkout that has been paid, or one still opening.
+      // Still their own: a checkout that has been paid, or one another tab
+      // is still opening (releaseUserPendingBookings skips both).
+      const own = await ownClashingHold(user.id, site.id, nights);
       throw new BookingError(
-        (await clashesWithOwnHold(user.id, site.id, nights))
-          ? OWN_HOLD_PAYING_MESSAGE
-          : SITE_UNAVAILABLE_MESSAGE,
+        !own
+          ? SITE_UNAVAILABLE_MESSAGE
+          : own.hasCheckout
+            ? OWN_HOLD_PAYING_MESSAGE
+            : OWN_HOLD_OPENING_MESSAGE,
       );
     }
   }
 
-  try {
-    await releaseUserPendingBookings(user.id, bookingId);
+  // The new hold is claimed, so failing to release an older one must not
+  // cost the guest this booking.
+  await releaseUserPendingBookings(user.id, {
+    except: bookingId,
+    bestEffort: true,
+  });
 
+  try {
     const metadata = { kind: CAMPSITE_BOOKING_KIND, bookingId };
     const session = await stripe.checkout.sessions.create({
       ui_mode: "embedded_page",
@@ -302,6 +343,11 @@ export async function createHold(
       ],
       metadata,
       payment_intent_data: { metadata },
+      // Instant methods only (cards, wallets and Link). Delayed ones such as
+      // pre-authorized debit complete the checkout unpaid and settle days
+      // later, which would need checkout.session.async_payment_* handling and
+      // holds that outlast the checkout.
+      allowed_payment_method_types: ["card", "link"],
       allow_promotion_codes: false,
       expires_at: Math.floor(sessionExpiresAt.getTime() / 1000),
       billing_address_collection: "required",

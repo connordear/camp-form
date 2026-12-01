@@ -62,7 +62,7 @@ export const cancelBookingAsAdmin = adminAction(
     /** Cents. The policy amount, or the admin's own. */
     refundAmount: number;
     notifyGuest: boolean;
-  }): Promise<ActionResult<EmailOutcome>> => {
+  }): Promise<ActionResult<EmailOutcome & { refundAmount: number }>> => {
     try {
       const booking = await cancelBooking(String(input.bookingId), {
         by: "admin",
@@ -71,7 +71,12 @@ export const cancelBookingAsAdmin = adminAction(
       const emailFailed =
         input.notifyGuest && !(await sendBookingCancelledEmail(booking));
       refresh();
-      return { ok: true, data: { emailFailed } };
+      // What was actually refunded, which can differ from what was asked
+      // when an earlier attempt already refunded in Stripe.
+      return {
+        ok: true,
+        data: { emailFailed, refundAmount: booking.refundAmount ?? 0 },
+      };
     } catch (err) {
       return failure(err, "Could not cancel the booking. Please try again.");
     }
