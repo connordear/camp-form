@@ -4,7 +4,10 @@ import { siteConfig } from "@/config/site";
 import { requireAuth } from "@/lib/auth-helpers";
 import { requireEnv } from "@/lib/env";
 import { getRedeemableCouponId } from "@/lib/services/discount-coupon-service";
-import { getDiscountsByIds } from "@/lib/services/discount-service";
+import {
+  evaluateDiscounts,
+  type RegistrationForDiscount,
+} from "@/lib/services/discount-service";
 import { getUpcomingCampYear } from "@/lib/services/home-service";
 import { getCheckoutCampers } from "@/lib/services/registration-progress";
 import { getRegistrationsByIds } from "@/lib/services/registration-service";
@@ -39,6 +42,7 @@ export async function fetchClientSecret(
   const user = await getRegistrationsByIds(userId, registrationIds);
 
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+  const forDiscount: RegistrationForDiscount[] = [];
 
   if (!user) {
     throw new Error("No user.");
@@ -47,6 +51,12 @@ export async function fetchClientSecret(
   user.campers.forEach((camper: (typeof user.campers)[number]) => {
     camper.registrations.forEach(
       (reg: (typeof camper.registrations)[number]) => {
+        const quantity = reg.numDays && reg.price.isDayPrice ? reg.numDays : 1;
+        forDiscount.push({
+          camperId: camper.id,
+          price: reg.price.price,
+          quantity,
+        });
         lineItems.push({
           price_data: {
             currency: "cad",
@@ -61,7 +71,7 @@ export async function fetchClientSecret(
               },
             },
           },
-          quantity: reg.numDays && reg.price.isDayPrice ? reg.numDays : 1,
+          quantity,
           tax_rates: [requireEnv("TAX_RATE")],
         });
       },
@@ -72,7 +82,14 @@ export async function fetchClientSecret(
     return null;
   }
 
-  const discounts = await getDiscountsByIds(appliedDiscountIds);
+  // The discount ids arrive in the URL. Apply only those the checkout page
+  // would have shown for these registrations: active, auto-apply, and
+  // eligible (deadline not passed, enough campers for a sibling discount).
+  const requested = new Set(appliedDiscountIds);
+  const { applicableDiscounts } = await evaluateDiscounts(forDiscount, true);
+  const discounts = applicableDiscounts
+    .map((a) => a.discount)
+    .filter((d) => requested.has(d.id));
   const coupons = await Promise.all(
     discounts.map((discount) => getRedeemableCouponId(discount)),
   );
