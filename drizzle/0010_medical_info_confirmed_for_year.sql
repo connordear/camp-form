@@ -1,0 +1,1 @@
+ALTER TABLE "medical_info" ADD COLUMN "confirmed_for_year" integer;

@@ -59,15 +59,14 @@ export const getRegistrationsForAdmin = adminPanelAction(
     }
 
     // Add search condition if provided
-    if (search && search.trim()) {
+    if (search?.trim()) {
       const searchTerm = `%${search.trim()}%`;
-      conditions.push(
-        or(
-          ilike(campers.firstName, searchTerm),
-          ilike(campers.lastName, searchTerm),
-          ilike(camps.name, searchTerm),
-        )!,
+      const matchesSearch = or(
+        ilike(campers.firstName, searchTerm),
+        ilike(campers.lastName, searchTerm),
+        ilike(camps.name, searchTerm),
       );
+      if (matchesSearch) conditions.push(matchesSearch);
     }
 
     const whereClause = and(...conditions);
@@ -310,7 +309,7 @@ export const getRegistrationMedicalInfo = medicalAccessAction(
       },
     });
 
-    if (!registration || !registration.camper.medicalInfo) {
+    if (!registration?.camper.medicalInfo) {
       return null;
     }
 

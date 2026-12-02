@@ -13,10 +13,7 @@ interface MinimalFormApi {
     isDefaultValue: boolean;
     isValid: boolean;
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  validate: (
-    cause: "change" | "blur" | "submit" | "mount",
-  ) => Promise<any> | any;
+  validate: (cause: "change" | "blur" | "submit" | "mount") => unknown;
 }
 
 type UseFormRegistryOptions = {

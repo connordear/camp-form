@@ -66,7 +66,7 @@ function SignInForm() {
         router.push(destination);
         router.refresh();
       }
-    } catch (err) {
+    } catch {
       setError("An unexpected error occurred");
     } finally {
       setIsLoading(false);

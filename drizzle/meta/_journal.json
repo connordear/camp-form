@@ -71,6 +71,13 @@
       "when": 1794970016577,
       "tag": "0009_campground_amenities",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796144629239,
+      "tag": "0010_medical_info_confirmed_for_year",
+      "breakpoints": true
     }
   ]
 }

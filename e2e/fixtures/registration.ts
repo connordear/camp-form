@@ -114,6 +114,7 @@ export async function createRegistrationFixture(email: string) {
     healthCareNumber: "123456789",
     familyDoctor: "Dr E2E",
     doctorPhone: "780-555-0100",
+    confirmedForYear: year,
   });
   const [contact] = await db
     .insert(schema.emergencyContacts)
@@ -209,5 +210,151 @@ export async function registrationExists(id: string) {
     .select({ id: schema.registrations.id })
     .from(schema.registrations)
     .where(eq(schema.registrations.id, id));
+  return rows.length > 0;
+}
+
+/**
+ * A camper who came last summer: a paid registration for a camp in the
+ * previous year, medical info confirmed for that year, emergency contacts on
+ * file, and no shirt size (so their Camper info form would not validate). A
+ * camp in the current year is open for them. With `registerThisYear` they
+ * also have a draft for it, missing the Camp info signature (unless
+ * `signed`) and this year's medical confirmation.
+ */
+export async function createPastYearPaidFixture(
+  email: string,
+  {
+    registerThisYear = false,
+    signed = false,
+  }: { registerThisYear?: boolean; signed?: boolean } = {},
+) {
+  await cleanupRegistrationFixture(email);
+  const userId = await userIdFor(email);
+
+  const today = campgroundToday();
+  const year = Number(today.slice(0, 4));
+  const pastYear = year - 1;
+  const startDate = addDays(today, 7); // past the 5-day registration cutoff
+  const endDate = addDays(startDate, 2);
+  if (Number(endDate.slice(0, 4)) !== year) {
+    throw new Error("Registration fixture needs a camp inside the current year");
+  }
+
+  const [pastCamp, thisCamp] = await db
+    .insert(schema.camps)
+    .values([
+      { name: E2E_CAMP_NAME, description: "Created by e2e tests" },
+      { name: E2E_CAMP_NAME, description: "Created by e2e tests" },
+    ])
+    .returning();
+  await db.insert(schema.campYears).values([
+    {
+      campId: pastCamp.id,
+      year: pastYear,
+      startDate: `${pastYear}-07-01`,
+      endDate: `${pastYear}-07-03`,
+      capacity: 10,
+    },
+    { campId: thisCamp.id, year, startDate, endDate, capacity: 10 },
+  ]);
+  const [pastPrice, thisPrice] = await db
+    .insert(schema.campYearPrices)
+    .values([
+      { name: "E2E Price", campId: pastCamp.id, year: pastYear, price: 10000 },
+      { name: "E2E Price", campId: thisCamp.id, year, price: 10000 },
+    ])
+    .returning();
+
+  const [camper] = await db
+    .insert(schema.campers)
+    .values({
+      userId,
+      ...E2E_CAMPER,
+      dateOfBirth: "2015-06-01",
+      gender: "Other",
+      swimmingLevel: "Beginner",
+    })
+    .returning();
+  await db.insert(schema.medicalInfo).values({
+    camperId: camper.id,
+    healthCareNumber: "123456789",
+    familyDoctor: "Dr E2E",
+    doctorPhone: "780-555-0100",
+    // Confirmed last summer, so it needs confirming again for this one.
+    confirmedForYear: pastYear,
+  });
+  const contacts = await db
+    .insert(schema.emergencyContacts)
+    .values(
+      [1, 2].map((n) => ({
+        userId,
+        name: "E2E Contact",
+        phone: `780-555-010${n}`,
+        relationship: "parent",
+      })),
+    )
+    .returning();
+  await db.insert(schema.camperEmergencyContacts).values(
+    contacts.map((c, i) => ({
+      camperId: camper.id,
+      emergencyContactId: c.id,
+      priority: i + 1,
+    })),
+  );
+  const [pastRegistration] = await db
+    .insert(schema.registrations)
+    .values({
+      campId: pastCamp.id,
+      campYear: pastYear,
+      priceId: pastPrice.id,
+      camperId: camper.id,
+      status: "registered",
+      pricePaid: 10500,
+    })
+    .returning();
+  await db.insert(schema.registrationDetails).values({
+    registrationId: pastRegistration.id,
+    parentSignature: "E2E Parent",
+  });
+
+  let thisYearRegistrationId: string | null = null;
+  if (registerThisYear) {
+    // Shirt size too, so only the signature is missing.
+    await db
+      .update(schema.campers)
+      .set({ shirtSize: "YM" })
+      .where(eq(schema.campers.id, camper.id));
+    const [draft] = await db
+      .insert(schema.registrations)
+      .values({
+        campId: thisCamp.id,
+        campYear: year,
+        priceId: thisPrice.id,
+        camperId: camper.id,
+      })
+      .returning();
+    thisYearRegistrationId = draft.id;
+    if (signed) {
+      await db.insert(schema.registrationDetails).values({
+        registrationId: draft.id,
+        parentSignature: "E2E Parent",
+      });
+    }
+  }
+
+  return {
+    camperId: camper.id,
+    pastRegistrationId: pastRegistration.id,
+    thisYearRegistrationId,
+    year,
+    pastYear,
+  };
+}
+
+export async function camperExists(id: string) {
+  const rows = await db
+    .select({ id: schema.campers.id })
+    .from(schema.campers)
+    .where(eq(schema.campers.id, id));
   return rows.length > 0;
 }

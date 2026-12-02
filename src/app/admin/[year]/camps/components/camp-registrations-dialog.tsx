@@ -19,10 +19,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { RegistrationModal } from "../../registrations/components/registration-modal";
+import type { AdminRegistration } from "../../registrations/schema";
 import type { RegistrationRow } from "../actions";
 import { getCampRegistrations } from "../actions";
-import type { AdminRegistration } from "../../registrations/schema";
-import { RegistrationModal } from "../../registrations/components/registration-modal";
 
 interface CampRegistrationsDialogProps {
   camp: { id: string; name: string };
@@ -78,7 +78,9 @@ export function CampRegistrationsDialog({
     );
   }, []);
 
-  const [selectedReg, setSelectedReg] = useState<AdminRegistration | null>(null);
+  const [selectedReg, setSelectedReg] = useState<AdminRegistration | null>(
+    null,
+  );
 
   const formatPrice = (pricePaid: number | null) => {
     if (pricePaid == null) return "-";
@@ -105,9 +107,7 @@ export function CampRegistrationsDialog({
         lastName: row.camperLastName,
         userId: "",
       },
-      price: row.priceName
-        ? { id: "", name: row.priceName, price: 0 }
-        : null,
+      price: row.priceName ? { id: "", name: row.priceName, price: 0 } : null,
     }) as unknown as AdminRegistration;
 
   return (

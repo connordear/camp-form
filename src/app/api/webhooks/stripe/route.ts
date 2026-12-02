@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import type Stripe from "stripe";
 import { db } from "@/lib/data/db";
 import { registrations } from "@/lib/data/schema";
+import { requireEnv } from "@/lib/env";
 import { completeBookingCheckout } from "@/lib/services/booking-checkout";
 import {
   CAMPSITE_BOOKING_KIND,
@@ -24,10 +25,11 @@ export async function POST(req: Request) {
     event = stripe.webhooks.constructEvent(
       body,
       signature,
-      process.env.STRIPE_WEBHOOK_SECRET!,
+      requireEnv("STRIPE_WEBHOOK_SECRET"),
     );
-  } catch (err: any) {
-    return new Response(`Webhook Error: ${err.message}`, { status: 400 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return new Response(`Webhook Error: ${message}`, { status: 400 });
   }
 
   switch (event.type) {
@@ -79,9 +81,12 @@ async function handleRegistrationCheckoutCompleted(
   await db.transaction(async (tx) => {
     for (const item of lineItems) {
       // Retrieve the metadata from the 'Product' object Stripe created
-      // Note: Stripe types can be tricky here, 'product' is string | Stripe.Product
-      const product = item.price?.product as any;
-      const registrationId = product?.metadata?.registrationId;
+      // 'product' is expanded here, but its type is still string | Product | DeletedProduct
+      const product = item.price?.product;
+      const registrationId =
+        typeof product === "object" && "metadata" in product
+          ? product.metadata.registrationId
+          : undefined;
       if (typeof registrationId !== "string") {
         console.error(`Invalid registrationId sent: ${registrationId}`);
         continue;

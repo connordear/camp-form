@@ -5,16 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useFormRegistryContext } from "@/contexts/form-registry-context";
+import {
+  REGISTRATION_STEPS,
+  stepHref,
+  stepIndexForPath,
+} from "@/lib/registration-steps";
 import { Button } from "../ui/button";
-
-const navItems = [
-  { href: "/summer-camp/overview", label: "Overview" },
-  { href: "/summer-camp/camper", label: "Camper Info" },
-  { href: "/summer-camp/camp", label: "Camp Info" },
-  { href: "/summer-camp/medical-info", label: "Medical Info" },
-  { href: "/summer-camp/emergency-contact", label: "Emergency Contacts" },
-  { href: "/summer-camp/checkout", label: "Payment" },
-];
 
 /**
  * Fixed floating button that saves all forms and navigates to the next page.
@@ -32,12 +28,13 @@ export function SaveAndContinueButton() {
   const { saveAllForms } = useFormRegistryContext();
   const [isSaving, setIsSaving] = useState(false);
 
-  const currentIndex = navItems.findIndex((item) => item.href === pathname);
-  const nextPage = navItems[currentIndex + 1];
-  const isLastFormPage = pathname === "/summer-camp/emergency-contact";
+  const currentIndex = stepIndexForPath(pathname);
+  const nextStep =
+    currentIndex === -1 ? undefined : REGISTRATION_STEPS[currentIndex + 1];
+  const isLastFormPage = nextStep?.step === "checkout";
 
-  // Don't show on checkout pages or if there's no next page
-  if (pathname.includes("/checkout") || !nextPage) {
+  // Only on the form steps: not on checkout, nor off the wizard.
+  if (!nextStep) {
     return null;
   }
 
@@ -48,10 +45,11 @@ export function SaveAndContinueButton() {
       const result = await saveAllForms();
 
       if (result.success) {
-        router.push(nextPage.href);
+        router.push(stepHref(nextStep.step));
       } else {
         const toastId = toast.error(
-          `${result.errorCount} form${result.errorCount > 1 ? "s have" : " has"} validation errors`,
+          // Invalid, or (medical info) waiting to be confirmed.
+          `${result.errorCount} form${result.errorCount > 1 ? "s need" : " needs"} your attention`,
         );
 
         // Auto-dismiss after 2 seconds

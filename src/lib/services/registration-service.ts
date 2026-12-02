@@ -1,6 +1,13 @@
+// Registration queries for the family-facing pages.
 import { type AnyColumn, and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/data/db";
-import { registrations, user } from "@/lib/data/schema";
+import {
+  campers,
+  camps,
+  campYears,
+  registrations,
+  user,
+} from "@/lib/data/schema";
 
 /**
  * The user's campers with their registrations for one camp year. With no
@@ -26,7 +33,11 @@ export async function getRegistrationsForUser(
   });
 }
 
-export async function getRegistrationDetailsForUser(userId: string) {
+/** The family's registrations for one camp year, with what Camp Info shows. */
+export async function getRegistrationDetailsForUser(
+  userId: string,
+  year: number,
+) {
   return await db.query.user.findFirst({
     where: eq(user.id, userId),
     with: {
@@ -34,6 +45,7 @@ export async function getRegistrationDetailsForUser(userId: string) {
         orderBy: (t: { createdAt: AnyColumn }) => asc(t.createdAt),
         with: {
           registrations: {
+            where: eq(registrations.campYear, year),
             with: {
               camper: true,
               details: true,
@@ -50,27 +62,62 @@ export async function getRegistrationDetailsForUser(userId: string) {
   });
 }
 
-export async function getCheckoutRegistrationsForUser(userId: string) {
-  return await db.query.user.findFirst({
-    where: eq(user.id, userId),
-    with: {
-      campers: {
-        orderBy: (t: { createdAt: AnyColumn }) => asc(t.createdAt),
-        with: {
-          registrations: {
-            with: {
-              campYear: {
-                with: {
-                  camp: true,
-                },
-              },
-            },
-            where: eq(registrations.status, "draft"),
-          },
-        },
-      },
-    },
-  });
+export type RegistrationHistoryItem = {
+  id: string;
+  year: number;
+  status: "registered" | "refunded";
+  camperId: string;
+  camperName: string;
+  campName: string;
+  startDate: string;
+  endDate: string;
+  numDays: number | null;
+  pricePaid: number | null;
+  refundAmount: number | null;
+};
+
+/** Every paid or refunded registration the family has, in any year. */
+export async function getRegistrationHistoryForUser(
+  userId: string,
+): Promise<RegistrationHistoryItem[]> {
+  const rows = await db
+    .select({
+      id: registrations.id,
+      year: registrations.campYear,
+      status: registrations.status,
+      camperId: campers.id,
+      firstName: campers.firstName,
+      lastName: campers.lastName,
+      campName: camps.name,
+      startDate: campYears.startDate,
+      endDate: campYears.endDate,
+      numDays: registrations.numDays,
+      pricePaid: registrations.pricePaid,
+      refundAmount: registrations.refundAmount,
+    })
+    .from(registrations)
+    .innerJoin(campers, eq(campers.id, registrations.camperId))
+    .innerJoin(
+      campYears,
+      and(
+        eq(campYears.campId, registrations.campId),
+        eq(campYears.year, registrations.campYear),
+      ),
+    )
+    .innerJoin(camps, eq(camps.id, registrations.campId))
+    .where(
+      and(
+        eq(campers.userId, userId),
+        inArray(registrations.status, ["registered", "refunded"]),
+      ),
+    )
+    .orderBy(asc(campYears.startDate), asc(campers.createdAt));
+
+  return rows.map(({ firstName, lastName, status, ...row }) => ({
+    ...row,
+    status: status as RegistrationHistoryItem["status"],
+    camperName: `${firstName} ${lastName}`.trim() || "Unnamed camper",
+  }));
 }
 
 /**

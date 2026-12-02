@@ -334,7 +334,9 @@ async function seed() {
   let totalCampers = 0;
 
   for (const camp of camps2026) {
-    const prices = camp.yearData!.prices;
+    const { yearData } = camp;
+    if (!yearData) continue;
+    const prices = yearData.prices;
     if (prices.length === 0) {
       console.log(`⚠️ Skipping ${camp.name} - no prices found`);
       continue;
@@ -378,7 +380,8 @@ async function seed() {
     for (let i = 0; i < numRegistrations; i++) {
       // Pick a random user
       const user = randomItem(createdUsers);
-      const address = createdAddresses.find((a) => a.userId === user.id)!;
+      const address = createdAddresses.find((a) => a.userId === user.id);
+      if (!address) throw new Error(`No address seeded for user ${user.id}`);
       const userEmergencyContacts = createdEmergencyContacts.filter(
         (ec) => ec.userId === user.id,
       );
@@ -402,8 +405,8 @@ async function seed() {
 
       // Select price
       const price = randomItem(prices);
-      const startDate = new Date(camp.yearData!.startDate);
-      const endDate = new Date(camp.yearData!.endDate);
+      const startDate = new Date(yearData.startDate);
+      const endDate = new Date(yearData.endDate);
       const numDays = price.isDayPrice
         ? randomInt(
             1,
@@ -478,6 +481,8 @@ async function seed() {
             ? faker.lorem.sentence()
             : null,
           additionalInfo: Math.random() > 0.8 ? faker.lorem.sentence() : null,
+          // The seeded registrations are for 2026.
+          confirmedForYear: 2026,
         });
 
         // Link emergency contacts to camper

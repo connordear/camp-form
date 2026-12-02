@@ -3,6 +3,8 @@
  * These are used to check if a registration is ready for payment.
  */
 
+import { type FormStepSlug, stepLabel } from "./registration-steps";
+
 type CamperData = {
   id: string;
   firstName: string;
@@ -26,6 +28,7 @@ type MedicalInfoData = {
   healthCareNumber: string;
   familyDoctor: string;
   doctorPhone: string;
+  confirmedForYear: number | null;
 } | null;
 
 type EmergencyContactAssignment = {
@@ -38,9 +41,14 @@ type RegistrationDetailsData = {
 } | null;
 
 export type IncompleteStep = {
-  step: string; // URL segment: "camper", "camp", "medical-info", "emergency-contact"
+  step: FormStepSlug; // URL segment under /registration
   label: string; // Display label
 };
+
+const incomplete = (step: FormStepSlug): IncompleteStep => ({
+  step,
+  label: stepLabel(step),
+});
 
 export type RegistrationCompleteness = {
   isComplete: boolean;
@@ -72,15 +80,20 @@ export function validateCamperInfoStep(camper: CamperData): boolean {
 }
 
 /**
- * Validates that the medical info step is complete.
- * Requires: health care number, family doctor, doctor phone
+ * Validates that the medical info step is complete for a camp year.
+ * Requires: health care number, family doctor, doctor phone, and a parent
+ * having confirmed (or saved) the answers for that year. Medical info carries
+ * over between summers, so last year's answers must be looked at again.
  */
-export function validateMedicalInfoStep(medicalInfo: MedicalInfoData): boolean {
+export function validateMedicalInfoStep(
+  medicalInfo: MedicalInfoData,
+  year: number,
+): boolean {
   return !!(
-    medicalInfo &&
-    medicalInfo.healthCareNumber?.trim() &&
+    medicalInfo?.healthCareNumber?.trim() &&
     medicalInfo.familyDoctor?.trim() &&
-    medicalInfo.doctorPhone?.trim()
+    medicalInfo.doctorPhone?.trim() &&
+    medicalInfo.confirmedForYear === year
   );
 }
 
@@ -126,26 +139,23 @@ export function getRegistrationCompleteness(
 
   // Check each step
   if (!validateOverviewStep(data.camper, data.registration)) {
-    incompleteSteps.push({ step: "overview", label: "Overview" });
+    incompleteSteps.push(incomplete("overview"));
   }
 
   if (!validateCamperInfoStep(data.camper)) {
-    incompleteSteps.push({ step: "camper", label: "Camper Info" });
+    incompleteSteps.push(incomplete("camper"));
   }
 
   if (!validateCampInfoStep(data.registrationDetails)) {
-    incompleteSteps.push({ step: "camp", label: "Camp Info" });
+    incompleteSteps.push(incomplete("camp"));
   }
 
-  if (!validateMedicalInfoStep(data.medicalInfo)) {
-    incompleteSteps.push({ step: "medical-info", label: "Medical Info" });
+  if (!validateMedicalInfoStep(data.medicalInfo, data.registration.campYear)) {
+    incompleteSteps.push(incomplete("medical-info"));
   }
 
   if (!validateEmergencyContactsStep(data.emergencyContacts)) {
-    incompleteSteps.push({
-      step: "emergency-contact",
-      label: "Emergency Contacts",
-    });
+    incompleteSteps.push(incomplete("emergency-contact"));
   }
 
   return {

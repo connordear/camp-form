@@ -75,7 +75,7 @@ export function AddCampDialog({ year }: AddCampDialogProps) {
 
   const parsePriceFromInput = (value: string): number => {
     const num = parseFloat(value);
-    if (isNaN(num)) return 0;
+    if (Number.isNaN(num)) return 0;
     return Math.round(num * 100);
   };
 
@@ -165,6 +165,7 @@ export function AddCampDialog({ year }: AddCampDialogProps) {
                       form={form}
                       startDateField="startDate"
                       endDateField="endDate"
+                      year={year}
                     />
                   </Field>
                 </div>

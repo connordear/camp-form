@@ -321,6 +321,11 @@ export const medicalInfo = pgTable("medical_info", {
   medicalConditionsDetails: text("medical_conditions_details"),
 
   additionalInfo: text("additional_info"),
+
+  // The camp year a parent last confirmed (or saved) these answers for. The
+  // medical step is incomplete until it matches the registration's year, so
+  // last summer's answers are reviewed before this summer's camp is paid.
+  confirmedForYear: integer("confirmed_for_year"),
 });
 
 // Define Relations
