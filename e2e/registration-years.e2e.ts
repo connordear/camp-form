@@ -69,8 +69,8 @@ test.describe("deleting campers", () => {
     ).toBeVisible();
 
     // Rewrite the overview's save so it no longer lists the camper, as a
-    // crafted request would.
-    let rewritten = 0;
+    // crafted request would, and note how the server answers it.
+    const statuses: number[] = [];
     await page.route("**/summer-camp/overview", async (route) => {
       const request = route.request();
       if (request.method() !== "POST" || !request.headers()["next-action"]) {
@@ -81,8 +81,9 @@ test.describe("deleting campers", () => {
         return route.continue();
       }
       args[0] = args[0].filter((c: { id: string }) => c.id !== camperId);
-      rewritten++;
-      return route.continue({ postData: JSON.stringify(args) });
+      const response = await route.fetch({ postData: JSON.stringify(args) });
+      statuses.push(response.status());
+      return route.fulfill({ response });
     });
 
     // Adding a camper triggers the auto-save. Named like the fixture camper
@@ -97,8 +98,11 @@ test.describe("deleting campers", () => {
       .last()
       .fill(E2E_CAMPER.lastName);
 
-    await expect.poll(() => rewritten, { timeout: 15_000 }).toBeGreaterThan(0);
-    await expect(page.getByText(/Saved/).first()).toBeVisible();
+    // The server refuses the whole save rather than delete a paid camper.
+    await expect
+      .poll(() => statuses.length, { timeout: 15_000 })
+      .toBeGreaterThan(0);
+    expect(statuses[0]).toBe(500);
     expect(await camperExists(camperId)).toBe(true);
     expect(await registrationExists(pastRegistrationId)).toBe(true);
   });
@@ -162,9 +166,9 @@ test.describe("the tabs", () => {
     const camper = page.getByRole("region", { name: camperName });
     await expect(camper).toBeVisible();
     await expect(page.locator(`#camper-${camperId}`)).toBeVisible();
-    // Last year's medical answers wait for this year's review here too.
+    // Not coming this summer, so their medical info isn't up for review.
     await expect(page.locator(`#medical-${camperId}`)).toBeVisible();
-    await expect(camper.getByText(`REVIEW FOR ${year}`)).toBeVisible();
+    await expect(camper.getByText(`REVIEW FOR ${year}`)).toHaveCount(0);
 
     // Clicking anywhere on a card's header opens and closes it.
     const card = page.locator(`#camper-${camperId}`);
@@ -174,6 +178,20 @@ test.describe("the tabs", () => {
     await expect(toggle).not.toHaveAttribute("aria-label", before ?? "");
     await card.getByText(camperName, { exact: true }).click();
     await expect(toggle).toHaveAttribute("aria-label", before ?? "");
+  });
+
+  test("Campers asks to review medical info for a camper coming this summer", async ({
+    page,
+  }) => {
+    const { year } = await createPastYearPaidFixture(USERS.user.email, {
+      registerThisYear: true,
+    });
+    await page.goto("/summer-camp/campers");
+    await expect(
+      page
+        .getByRole("region", { name: camperName })
+        .getByText(`REVIEW FOR ${year}`),
+    ).toBeVisible();
   });
 
   test("Contacts lists the family's emergency contacts", async ({ page }) => {
