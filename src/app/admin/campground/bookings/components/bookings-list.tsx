@@ -122,20 +122,27 @@ export function BookingsList({ bookings, view, query }: BookingsListProps) {
       </h2>
 
       <div className="flex flex-wrap items-center gap-4">
-        <ButtonGroup aria-label="Show bookings">
-          {VIEWS.map((v) => (
-            <Button
-              key={v.value}
-              variant={view === v.value ? "default" : "outline"}
-              size="sm"
-              aria-pressed={view === v.value}
-              onClick={() => navigate({ view: v.value })}
-            >
-              {v.label}
-              <span className="tabular-nums opacity-70">{counts[v.value]}</span>
-            </Button>
-          ))}
-        </ButtonGroup>
+        {/* Five views do not fit a phone: scroll them sideways in their own
+            box rather than widening the page. The vertical padding keeps the
+            focus ring from being clipped. */}
+        <div className="-my-[3px] max-w-full overflow-x-auto py-[3px]">
+          <ButtonGroup aria-label="Show bookings">
+            {VIEWS.map((v) => (
+              <Button
+                key={v.value}
+                variant={view === v.value ? "default" : "outline"}
+                size="sm"
+                aria-pressed={view === v.value}
+                onClick={() => navigate({ view: v.value })}
+              >
+                {v.label}
+                <span className="tabular-nums opacity-70">
+                  {counts[v.value]}
+                </span>
+              </Button>
+            ))}
+          </ButtonGroup>
+        </div>
         <div className="relative flex-1 min-w-56 max-w-sm">
           <SearchIcon
             className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
