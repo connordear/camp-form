@@ -1,4 +1,5 @@
 import { forwardRef } from "react";
+import { formatCents } from "@/lib/campground/money";
 import type { CampPrintRegistration } from "../actions";
 import { PrintField } from "./print-field";
 import {
@@ -75,6 +76,20 @@ export const RegistrationPrintout = forwardRef<
                   <PrintField
                     label="Price Tier"
                     content={registration.priceName}
+                    columnWidth="150px"
+                  />
+                  {registration.amountOwing > 0 && (
+                    <PrintField
+                      label="Payment Due"
+                      content={
+                        <strong>{formatCents(registration.amountOwing)}</strong>
+                      }
+                      columnWidth="150px"
+                    />
+                  )}
+                  <PrintField
+                    label="Office Notes"
+                    content={registration.adminNotes}
                     columnWidth="150px"
                   />
                   <PrintField

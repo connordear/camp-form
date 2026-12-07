@@ -154,6 +154,17 @@ export const registrations = pgTable(
     refundAmount: integer("refund_amount"),
     refundReason: text("refund_reason"),
     stripeRefundId: text("stripe_refund_id"),
+    // Registered by the office (late sign-up, e-transfer or pay at camp)
+    // rather than through Stripe checkout.
+    paidOffline: boolean("paid_offline").notNull().default(false),
+    // When it became a registration (paid online or registered by the
+    // office); createdAt is when the family started the draft.
+    registeredAt: timestamp("registered_at", { withTimezone: true }),
+    amountOwing: integer("amount_owing"), // cents still to collect; null or 0 when settled
+    adminNotes: text("admin_notes"),
+    registeredBy: text("registered_by").references(() => user.id, {
+      onDelete: "set null",
+    }), // the admin who registered it by hand; null for Stripe
     ...timestamps,
   },
   (t) => [

@@ -19,6 +19,7 @@
     "db:seed": "bun run ./src/lib/data/seed.ts",
     "db:seed:users": "bun run ./src/lib/data/seed-users.ts",
     "db:seed:past": "bun run ./src/lib/data/seed-past-registrations.ts",
+    "db:seed:drafts": "bun run ./src/lib/data/seed-draft-scenarios.ts",
     "db:seed:campground": "bun run ./src/lib/data/seed-campground.ts",
     "db:seed:bookings": "bun run ./src/lib/data/seed-campground-bookings.ts",
     "db:seed:bookings:many": "bun run ./src/lib/data/seed-campground-bookings.ts --many",

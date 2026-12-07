@@ -166,12 +166,20 @@ export function getRegistrationCompleteness(
 
 /**
  * Derives the display status from registration data and completeness.
+ * - closed: a draft whose camp is past the sign-up cutoff. The family can
+ *   still finish the forms, but only the office can register them.
  */
-export type CheckoutStatus = "incomplete" | "ready" | "paid" | "refunded";
+export type CheckoutStatus =
+  | "incomplete"
+  | "ready"
+  | "closed"
+  | "paid"
+  | "refunded";
 
 export function getCheckoutStatus(
   registrationStatus: "draft" | "registered" | "refunded",
   completeness: RegistrationCompleteness,
+  signupClosed = false,
 ): CheckoutStatus {
   if (registrationStatus === "registered") {
     return "paid";
@@ -181,6 +189,6 @@ export function getCheckoutStatus(
     return "refunded";
   }
 
-  // Draft registration
+  if (signupClosed) return "closed";
   return completeness.isComplete ? "ready" : "incomplete";
 }

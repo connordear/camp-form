@@ -68,7 +68,7 @@ async function RegistrationsYearPage({
   const validYear = parseYearParam(yearParam);
 
   const search = searchParamsData.search || "";
-  const status = searchParamsData.status || "all";
+  const status = searchParamsData.status || "registered";
   const camp = searchParamsData.camp || "all";
   const page = parseInt(searchParamsData.page || "1", 10);
   const validPage = Number.isNaN(page) || page < 1 ? 1 : page;

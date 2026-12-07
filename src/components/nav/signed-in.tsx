@@ -1,9 +1,8 @@
 "use client";
 
-import clsx from "clsx";
 import { LogOut, TentIcon, User } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,7 +21,10 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import type { Session } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
 import { hasAdminPanelAccess } from "@/lib/auth-roles";
+import { cn } from "@/lib/utils";
 import Logo from "../ui/logo";
+import { SiteMenu } from "./site-menu";
+import { SITE_SECTIONS } from "./site-sections";
 
 interface NavSignedInProps {
   initialSession: Session;
@@ -32,6 +34,7 @@ export default function NavSignedIn({ initialSession }: NavSignedInProps) {
   const { data: session } = authClient.useSession();
   const user = session?.user ?? initialSession.user;
   const router = useRouter();
+  const pathname = usePathname();
 
   const role = user.role;
   const userName = user.name || user.email || "User";
@@ -43,6 +46,8 @@ export default function NavSignedIn({ initialSession }: NavSignedInProps) {
     .slice(0, 2);
 
   const showAdminLink = hasAdminPanelAccess(role);
+  // The admin pages' fixed menu button sits over the left of the header.
+  const besideAdminMenu = showAdminLink && pathname.startsWith("/admin");
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -52,27 +57,32 @@ export default function NavSignedIn({ initialSession }: NavSignedInProps) {
 
   return (
     <header className="flex justify-between items-center p-4 gap-4 h-16 w-full bg-background border-b">
-      <NavigationMenu className={showAdminLink ? clsx("pl-14 md:pl-0") : ""}>
-        <NavigationMenuList className="flex gap-4">
-          <NavigationMenuItem>
-            <NavigationMenuLink asChild>
-              <Link href="/">
-                <Logo />
-              </Link>
-            </NavigationMenuLink>
-          </NavigationMenuItem>
-          <NavigationMenuItem className="hidden sm:block">
-            <NavigationMenuLink asChild>
-              <Link href="/summer-camp">Summer Camp</Link>
-            </NavigationMenuLink>
-          </NavigationMenuItem>
-          <NavigationMenuItem className="hidden sm:block">
-            <NavigationMenuLink asChild>
-              <Link href="/campground">Campground</Link>
-            </NavigationMenuLink>
-          </NavigationMenuItem>
-        </NavigationMenuList>
-      </NavigationMenu>
+      <div
+        className={cn(
+          "flex items-center gap-4",
+          besideAdminMenu && "pl-14 md:pl-0",
+        )}
+      >
+        <SiteMenu />
+        <NavigationMenu>
+          <NavigationMenuList className="flex gap-4">
+            <NavigationMenuItem>
+              <NavigationMenuLink asChild>
+                <Link href="/">
+                  <Logo />
+                </Link>
+              </NavigationMenuLink>
+            </NavigationMenuItem>
+            {SITE_SECTIONS.map(({ href, label }) => (
+              <NavigationMenuItem key={href} className="hidden sm:block">
+                <NavigationMenuLink asChild>
+                  <Link href={href}>{label}</Link>
+                </NavigationMenuLink>
+              </NavigationMenuItem>
+            ))}
+          </NavigationMenuList>
+        </NavigationMenu>
+      </div>
       <div className="flex gap-4 items-center">
         <ThemeToggle />
         {showAdminLink && <Link href="/admin">Admin</Link>}

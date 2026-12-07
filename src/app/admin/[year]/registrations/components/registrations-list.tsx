@@ -8,6 +8,7 @@ import {
   SearchIcon,
   UserIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { AdminRegistration } from "@/app/admin/[year]/registrations/schema";
@@ -31,6 +32,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { capitalize } from "@/lib/utils";
+import type { StatusCounts } from "../actions";
+import { OfficePaymentBadges } from "./office-payment-section";
 import { RegistrationModal } from "./registration-modal";
 
 interface Camp {
@@ -49,11 +52,7 @@ interface RegistrationsListProps {
   currentStatus: string;
   currentCamp: string;
   userRole: "admin" | "hcp" | "staff";
-  statusCounts: {
-    registered: number;
-    draft: number;
-    refunded: number;
-  };
+  statusCounts: StatusCounts;
 }
 
 const ITEMS_PER_PAGE = 10;
@@ -72,8 +71,6 @@ function getStatusBadgeVariant(
   switch (status) {
     case "registered":
       return "default";
-    case "draft":
-      return "secondary";
     case "refunded":
       return "destructive";
     default:
@@ -123,7 +120,11 @@ export function RegistrationsList({
     (name: string, value: string) => {
       const params = new URLSearchParams(searchParams.toString());
 
-      if (value && value !== "all" && value !== "") {
+      // Each filter's default is left out of the URL.
+      const isDefault =
+        value === "all" ||
+        (name === SEARCH_PARAMS.STATUS && value === "registered");
+      if (value && !isDefault) {
         params.set(name, value);
       } else {
         params.delete(name);
@@ -182,23 +183,20 @@ export function RegistrationsList({
         <div>
           <h1 className="text-2xl font-bold">Registrations</h1>
           <p className="text-muted-foreground">
-            Manage camp registrations for {year}
+            Manage camp registrations for {year}. Unfinished sign-ups are in{" "}
+            <Link
+              href={`/admin/${year}/drafts`}
+              className="underline underline-offset-2"
+            >
+              Drafts
+            </Link>
+            .
           </p>
         </div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Registrations
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalCount}</div>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -212,11 +210,15 @@ export function RegistrationsList({
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Draft
+              New this week
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{statusCounts.draft}</div>
+            <div className="text-2xl font-bold">
+              {statusCounts.newThisWeek > 0 && "+"}
+              {statusCounts.newThisWeek}
+            </div>
+            <p className="text-xs text-muted-foreground">Last 7 days</p>
           </CardContent>
         </Card>
       </div>
@@ -268,9 +270,8 @@ export function RegistrationsList({
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="registered">Registered</SelectItem>
-              <SelectItem value="draft">Draft</SelectItem>
+              <SelectItem value="payment-due">Payment due</SelectItem>
               <SelectItem value="refunded">Refunded</SelectItem>
             </SelectContent>
           </Select>
@@ -304,9 +305,11 @@ export function RegistrationsList({
                     colSpan={6}
                     className="h-32 text-center text-muted-foreground"
                   >
-                    {totalCount === 0
-                      ? "No registrations found for this year."
-                      : "No registrations match your filters."}
+                    {currentStatus === "refunded"
+                      ? "No refunded registrations match."
+                      : currentStatus === "payment-due"
+                        ? "Nobody owes a payment."
+                        : "No registrations match."}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -338,15 +341,21 @@ export function RegistrationsList({
                       {reg.price?.name || "N/A"}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      <Badge variant={getStatusBadgeVariant(reg.status)}>
-                        {capitalize(reg.status)}
-                      </Badge>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant={getStatusBadgeVariant(reg.status)}>
+                          {capitalize(reg.status)}
+                        </Badge>
+                        <OfficePaymentBadges registration={reg} />
+                      </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       {formatPrice(reg.pricePaid)}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      {format(new Date(reg.createdAt), "MMM d, yyyy")}
+                      {format(
+                        new Date(reg.registeredAt ?? reg.createdAt),
+                        "MMM d, yyyy",
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

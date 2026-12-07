@@ -100,13 +100,53 @@ async function handleRegistrationCheckoutCompleted(
       // 3. Update the DB
       // item.amount_total is the FINAL price (Base - Coupon Discount)
       // Stripe has already done the math for us!
-      await tx
+      const paymentIntentId = session.payment_intent as string;
+      const [paid] = await tx
         .update(registrations)
         .set({
           status: "registered",
+          registeredAt: new Date(),
           pricePaid: item.amount_total, // e.g. 9000 ($90.00) if 10% off
-          stripePaymentIntentId: session.payment_intent as string,
+          stripePaymentIntentId: paymentIntentId,
           stripeSessionId: session.id,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(registrations.id, registrationId),
+            eq(registrations.status, "draft"),
+          ),
+        )
+        .returning({ id: registrations.id });
+      if (paid) continue;
+
+      // Already registered: by this same session (a retried webhook), or by
+      // the office while the family still had a checkout open. Keep the
+      // office's record and leave the office a note to refund one payment.
+      // The payment intent is not attached: refunding the duplicate would
+      // then mark the whole registration refunded.
+      const [existing] = await tx
+        .select({
+          stripeSessionId: registrations.stripeSessionId,
+          adminNotes: registrations.adminNotes,
+        })
+        .from(registrations)
+        .where(eq(registrations.id, registrationId));
+      if (
+        !existing ||
+        existing.stripeSessionId === session.id ||
+        existing.adminNotes?.includes(paymentIntentId)
+      ) {
+        continue;
+      }
+      const note = `Also paid $${(item.amount_total / 100).toFixed(2)} online (${paymentIntentId}) after it was registered: refund one of the payments.`;
+      console.error(`Registration ${registrationId}: ${note}`);
+      await tx
+        .update(registrations)
+        .set({
+          adminNotes: existing.adminNotes
+            ? `${existing.adminNotes}\n${note}`
+            : note,
           updatedAt: new Date(),
         })
         .where(eq(registrations.id, registrationId));

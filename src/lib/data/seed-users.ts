@@ -514,6 +514,9 @@ async function seed() {
             numDays,
             pricePaid,
             status,
+            // Spread over the last two months so "new this week" has data.
+            registeredAt:
+              status !== "draft" ? faker.date.recent({ days: 60 }) : null,
             stripePaymentIntentId:
               status !== "draft" ? `pi_${faker.string.alphanumeric(24)}` : null,
             stripeSessionId:

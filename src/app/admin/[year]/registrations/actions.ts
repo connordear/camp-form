@@ -1,12 +1,14 @@
 "use server";
 
-import { and, count, desc, eq, ilike, ne, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, ne, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import {
   adminOnlyAction,
   adminPanelAction,
+  getSession,
   medicalAccessAction,
 } from "@/lib/auth-helpers";
+import { campgroundToday } from "@/lib/campground/dates";
 import { db } from "@/lib/data/db";
 import {
   campers,
@@ -29,9 +31,22 @@ export interface GetRegistrationsParams {
 
 export interface StatusCounts {
   registered: number;
-  draft: number;
   refunded: number;
+  /** Registered by the office with money still to collect. */
+  paymentDue: number;
+  /** Registered in the last 7 days. */
+  newThisWeek: number;
 }
+
+/**
+ * The Registrations list's status filter. It shows registered campers unless
+ * asked otherwise: refunded ones are not coming, and drafts live in the
+ * Drafts view.
+ */
+export type RegistrationStatusFilter =
+  | "registered"
+  | "payment-due"
+  | "refunded";
 
 export interface GetRegistrationsResult {
   registrations: AdminRegistration[];
@@ -40,19 +55,25 @@ export interface GetRegistrationsResult {
   statusCounts: StatusCounts;
 }
 
+/**
+ * When a registration was made. Rows from before registered_at existed fall
+ * back to when the draft was created.
+ */
+const registeredOn =
+  sql<Date>`coalesce(${registrations.registeredAt}, ${registrations.createdAt})`.mapWith(
+    registrations.createdAt,
+  );
+
 // Get registrations list (accessible to admin, hcp, staff)
 export const getRegistrationsForAdmin = adminPanelAction(
   async (params: GetRegistrationsParams): Promise<GetRegistrationsResult> => {
     const { year, search, status, camp, page = 1, pageSize = 10 } = params;
 
-    // Build base where conditions
-    const conditions = [eq(registrations.campYear, year)];
-
-    if (status && status !== "all") {
-      conditions.push(
-        eq(registrations.status, status as "draft" | "registered" | "refunded"),
-      );
-    }
+    // Drafts are not registrations yet; they have their own view.
+    const conditions = [
+      eq(registrations.campYear, year),
+      ne(registrations.status, "draft"),
+    ];
 
     if (camp && camp !== "all") {
       conditions.push(eq(registrations.campId, camp));
@@ -69,13 +90,34 @@ export const getRegistrationsForAdmin = adminPanelAction(
       if (matchesSearch) conditions.push(matchesSearch);
     }
 
-    const whereClause = and(...conditions);
+    // The summary counts follow the camp and search filters but not the
+    // status one, so each card keeps its number whichever status is shown.
+    const countsWhere = and(...conditions);
 
-    // Query 1: Get total count and status counts in one query
+    const statusFilter =
+      status === "refunded"
+        ? [eq(registrations.status, "refunded")]
+        : status === "payment-due"
+          ? [
+              eq(registrations.status, "registered"),
+              gt(registrations.amountOwing, 0),
+            ]
+          : [eq(registrations.status, "registered")];
+    const whereClause = and(...conditions, ...statusFilter);
+
+    // Query 1: Count each status in one query
     const countResult = await db
       .select({
         status: registrations.status,
         count: count(),
+        paymentDue:
+          sql<number>`count(*) filter (where ${registrations.amountOwing} > 0)`.mapWith(
+            Number,
+          ),
+        newThisWeek:
+          sql<number>`count(*) filter (where ${registeredOn} >= now() - interval '7 days')`.mapWith(
+            Number,
+          ),
       })
       .from(registrations)
       .innerJoin(campers, eq(registrations.camperId, campers.id))
@@ -87,18 +129,30 @@ export const getRegistrationsForAdmin = adminPanelAction(
         ),
       )
       .innerJoin(camps, eq(campYears.campId, camps.id))
-      .where(whereClause)
+      .where(countsWhere)
       .groupBy(registrations.status);
 
-    const statusCounts: StatusCounts = { registered: 0, draft: 0, refunded: 0 };
-    let totalCount = 0;
+    const statusCounts: StatusCounts = {
+      registered: 0,
+      refunded: 0,
+      paymentDue: 0,
+      newThisWeek: 0,
+    };
     for (const row of countResult) {
-      totalCount += row.count;
-      if (row.status === "registered") statusCounts.registered = row.count;
-      else if (row.status === "draft") statusCounts.draft = row.count;
-      else if (row.status === "refunded") statusCounts.refunded = row.count;
+      if (row.status === "registered") {
+        statusCounts.registered = row.count;
+        statusCounts.paymentDue = row.paymentDue;
+        statusCounts.newThisWeek = row.newThisWeek;
+      } else if (row.status === "refunded") statusCounts.refunded = row.count;
     }
 
+    // How many rows the chosen status filter has, for paging.
+    const totalCount =
+      status === "refunded"
+        ? statusCounts.refunded
+        : status === "payment-due"
+          ? statusCounts.paymentDue
+          : statusCounts.registered;
     const totalPages = Math.ceil(totalCount / pageSize);
 
     // Query 2: Get paginated registrations with flat select
@@ -114,8 +168,13 @@ export const getRegistrationsForAdmin = adminPanelAction(
         status: registrations.status,
         stripePaymentIntentId: registrations.stripePaymentIntentId,
         stripeSessionId: registrations.stripeSessionId,
+        paidOffline: registrations.paidOffline,
+        amountOwing: registrations.amountOwing,
+        adminNotes: registrations.adminNotes,
+        refundAmount: registrations.refundAmount,
         createdAt: registrations.createdAt,
         updatedAt: registrations.updatedAt,
+        registeredAt: registeredOn,
         camperId_col: campers.id,
         camperFirstName: campers.firstName,
         camperLastName: campers.lastName,
@@ -147,7 +206,7 @@ export const getRegistrationsForAdmin = adminPanelAction(
         ),
       )
       .where(whereClause)
-      .orderBy(desc(registrations.createdAt))
+      .orderBy(desc(registeredOn))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
 
@@ -162,8 +221,13 @@ export const getRegistrationsForAdmin = adminPanelAction(
       status: row.status,
       stripePaymentIntentId: row.stripePaymentIntentId,
       stripeSessionId: row.stripeSessionId,
+      paidOffline: row.paidOffline,
+      amountOwing: row.amountOwing,
+      adminNotes: row.adminNotes,
+      refundAmount: row.refundAmount,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      registeredAt: row.registeredAt,
       camper: {
         id: row.camperId_col,
         firstName: row.camperFirstName,
@@ -357,7 +421,11 @@ export const refundRegistration = adminOnlyAction(
     }
 
     if (!registration.stripePaymentIntentId) {
-      throw new Error("Registration has no payment intent ID");
+      throw new Error(
+        registration.paidOffline
+          ? "This registration was paid offline. Use Mark refunded instead."
+          : "Registration has no payment intent ID",
+      );
     }
 
     const piId = registration.stripePaymentIntentId;
@@ -402,5 +470,116 @@ export const refundRegistration = adminOnlyAction(
     revalidatePath("/admin");
 
     return { success: true, refundId: refund.id };
+  },
+);
+
+/** A dated line for a registration's admin notes. */
+function noteLine(text: string, by: string | undefined): string {
+  return `${campgroundToday()}${by ? ` (${by})` : ""}: ${text}`;
+}
+
+function appendNote(existing: string | null, line: string): string {
+  return existing?.trim() ? `${existing.trim()}\n${line}` : line;
+}
+
+function assertCents(value: number, label: string) {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${label} must be a positive amount.`);
+  }
+}
+
+// Office notes on a registration, e.g. "pays in person at drop-off".
+export const updateRegistrationNotes = adminPanelAction(
+  async (params: { registrationId: string; adminNotes: string }) => {
+    await db
+      .update(registrations)
+      .set({
+        adminNotes: params.adminNotes.trim() || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(registrations.id, params.registrationId));
+    revalidatePath("/admin");
+    return { success: true };
+  },
+);
+
+// Money collected by the office (e-transfer, cash, cheque) toward what a
+// registration still owes.
+export const recordOfflinePayment = adminOnlyAction(
+  async (params: {
+    registrationId: string;
+    amount: number;
+    method: string;
+  }) => {
+    const { registrationId, amount, method } = params;
+    assertCents(amount, "Amount");
+    if (amount === 0) throw new Error("Enter the amount received.");
+
+    const session = await getSession();
+    const registration = await db.query.registrations.findFirst({
+      where: eq(registrations.id, registrationId),
+    });
+    if (registration?.status !== "registered") {
+      throw new Error("Only a registered camper can have a payment recorded.");
+    }
+
+    const owing = Math.max((registration.amountOwing ?? 0) - amount, 0);
+    await db
+      .update(registrations)
+      .set({
+        pricePaid: (registration.pricePaid ?? 0) + amount,
+        amountOwing: owing,
+        paidOffline: true,
+        adminNotes: appendNote(
+          registration.adminNotes,
+          noteLine(
+            `Received $${(amount / 100).toFixed(2)}${method.trim() ? ` by ${method.trim()}` : ""}.`,
+            session?.user.name,
+          ),
+        ),
+        updatedAt: new Date(),
+      })
+      .where(eq(registrations.id, registrationId));
+
+    revalidatePath("/admin");
+    return { success: true, amountOwing: owing };
+  },
+);
+
+// Refund for a registration paid offline: nothing goes through Stripe, the
+// office returns the money itself and records it here.
+export const markRefundedOffline = adminOnlyAction(
+  async (params: {
+    registrationId: string;
+    amount: number;
+    reason: string;
+  }) => {
+    const { registrationId, amount, reason } = params;
+    assertCents(amount, "Refund amount");
+
+    const registration = await db.query.registrations.findFirst({
+      where: eq(registrations.id, registrationId),
+    });
+    if (registration?.status !== "registered") {
+      throw new Error("Registration is not in registered status");
+    }
+    if (!registration.paidOffline || registration.stripePaymentIntentId) {
+      throw new Error("This registration was paid through Stripe.");
+    }
+
+    await db
+      .update(registrations)
+      .set({
+        status: "refunded",
+        refundedAt: new Date(),
+        refundAmount: amount,
+        refundReason: reason,
+        amountOwing: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(registrations.id, registrationId));
+
+    revalidatePath("/admin");
+    return { success: true };
   },
 );

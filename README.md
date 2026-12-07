@@ -7,6 +7,10 @@ Copy the following environment variables to your `.env.local` file and customize
 NEXT_PUBLIC_SITE_NAME="Your Camp Name"
 NEXT_PUBLIC_SITE_TAGLINE="Your tagline here"
 NEXT_PUBLIC_SITE_DESCRIPTION="Description for SEO"
+
+# Camp office contact (optional), shown to families whose sign-up has closed
+NEXT_PUBLIC_CONTACT_PHONE="780-555-0100"
+NEXT_PUBLIC_CONTACT_EMAIL="office@example.com"
 ```
 
 ## Getting Started

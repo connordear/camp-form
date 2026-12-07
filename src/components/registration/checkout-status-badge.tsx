@@ -12,6 +12,11 @@ const STATUS = {
       "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200",
   },
   ready: { label: "Ready to pay", variant: "secondary", className: "" },
+  closed: {
+    label: "Sign-up closed",
+    variant: "outline",
+    className: "text-muted-foreground",
+  },
   paid: { label: "Paid", variant: "default", className: "" },
   refunded: { label: "Refunded", variant: "outline", className: "" },
 } as const;

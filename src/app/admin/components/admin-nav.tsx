@@ -2,6 +2,7 @@
 
 import {
   CalendarDaysIcon,
+  FilePenLineIcon,
   MapPinIcon,
   MenuIcon,
   SettingsIcon,
@@ -58,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
     yearScoped: true,
     items: [
       { href: "/registrations", label: "Registrations", icon: UsersIcon },
+      { href: "/drafts", label: "Drafts", icon: FilePenLineIcon },
       { href: "/camps", label: "Camps", icon: TentIcon, adminOnly: true },
       {
         href: "/discounts",

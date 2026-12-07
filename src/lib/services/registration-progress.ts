@@ -1,3 +1,4 @@
+import { isSignupClosed } from "@/lib/camp-signup";
 import {
   type CheckoutStatus,
   getCheckoutStatus,
@@ -80,7 +81,11 @@ export async function getCheckoutCampers(
         registrationDetails: registration.details ?? null,
       });
 
-      const status = getCheckoutStatus(registration.status, completeness);
+      const status = getCheckoutStatus(
+        registration.status,
+        completeness,
+        isSignupClosed(registration.campYear.startDate),
+      );
 
       const campYear = registration.campYear;
       const price =
@@ -99,8 +104,12 @@ export async function getCheckoutCampers(
         price,
         numDays: registration.numDays,
         status,
+        // A closed draft keeps its missing steps: the family can still finish
+        // the forms before calling the office.
         incompleteSteps:
-          status === "incomplete" ? completeness.incompleteSteps : undefined,
+          status === "incomplete" || status === "closed"
+            ? completeness.incompleteSteps
+            : undefined,
       });
     }
 

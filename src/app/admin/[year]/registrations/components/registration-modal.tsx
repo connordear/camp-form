@@ -43,6 +43,7 @@ import {
   refundRegistration,
 } from "../actions";
 import type { AdminRegistration, AdminRegistrationDetail } from "../schema";
+import { OfficePaymentSection } from "./office-payment-section";
 
 interface RegistrationModalProps {
   registration: AdminRegistration | null;
@@ -391,7 +392,7 @@ export function RegistrationModal({
                 <div>
                   <span className="text-muted-foreground">Registered</span>
                   <p className="font-medium">
-                    {formatDateTime(detail.createdAt)}
+                    {formatDateTime(detail.registeredAt ?? detail.createdAt)}
                   </p>
                 </div>
                 <div>
@@ -539,59 +540,73 @@ export function RegistrationModal({
               </div>
             )}
 
-            {/* Refund - Admin only, registered status only */}
-            {userRole === "admin" && detail.status === "registered" && (
-              <div>
-                <h3 className="text-sm font-semibold text-muted-foreground mb-3">
-                  Refund
-                </h3>
-                <AlertDialog
-                  open={showRefundDialog}
-                  onOpenChange={setShowRefundDialog}
-                >
-                  <AlertDialogTrigger asChild>
-                    <Button variant="destructive">Process Refund</Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Process Refund</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This will refund the payment for{" "}
-                        {detail.camper.firstName} {detail.camper.lastName} and
-                        mark the registration as refunded.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <div className="space-y-2">
-                      <label
-                        htmlFor="refund-reason"
-                        className="text-sm font-medium"
-                      >
-                        Reason for refund
-                      </label>
-                      <Textarea
-                        id="refund-reason"
-                        placeholder="Enter reason for refund..."
-                        value={refundReason}
-                        onChange={(e) => setRefundReason(e.target.value)}
-                      />
-                    </div>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel disabled={isRefunding}>
-                        Cancel
-                      </AlertDialogCancel>
-                      <AlertDialogAction
-                        disabled={isRefunding || !refundReason.trim()}
-                        onClick={handleRefund}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      >
-                        {isRefunding ? "Processing..." : "Confirm Refund"}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-                <Separator className="mt-6" />
-              </div>
-            )}
+            <div>
+              <OfficePaymentSection
+                registration={detail}
+                userRole={userRole}
+                onChanged={() => {
+                  loadRegistrationDetail(detail.id);
+                  onRefresh();
+                }}
+              />
+              <Separator className="mt-6" />
+            </div>
+
+            {/* Stripe refund - Admin only, registered and paid through Stripe */}
+            {userRole === "admin" &&
+              detail.status === "registered" &&
+              detail.stripePaymentIntentId && (
+                <div>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">
+                    Refund
+                  </h3>
+                  <AlertDialog
+                    open={showRefundDialog}
+                    onOpenChange={setShowRefundDialog}
+                  >
+                    <AlertDialogTrigger asChild>
+                      <Button variant="destructive">Process Refund</Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Process Refund</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This will refund the payment for{" "}
+                          {detail.camper.firstName} {detail.camper.lastName} and
+                          mark the registration as refunded.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <div className="space-y-2">
+                        <label
+                          htmlFor="refund-reason"
+                          className="text-sm font-medium"
+                        >
+                          Reason for refund
+                        </label>
+                        <Textarea
+                          id="refund-reason"
+                          placeholder="Enter reason for refund..."
+                          value={refundReason}
+                          onChange={(e) => setRefundReason(e.target.value)}
+                        />
+                      </div>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isRefunding}>
+                          Cancel
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                          disabled={isRefunding || !refundReason.trim()}
+                          onClick={handleRefund}
+                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                          {isRefunding ? "Processing..." : "Confirm Refund"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                  <Separator className="mt-6" />
+                </div>
+              )}
 
             {detail.status === "refunded" && detail.refundedAt && (
               <div>

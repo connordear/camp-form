@@ -1,6 +1,7 @@
 "use client";
 
 import { EyeIcon, TentIcon } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
@@ -226,9 +227,17 @@ export function CampsList({ camps, year }: CampsListProps) {
                       </span>
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
-                      <span className="text-muted-foreground">
-                        {camp.draftCount}
-                      </span>
+                      {camp.draftCount > 0 ? (
+                        <Link
+                          href={`/admin/${year}/drafts?camp=${camp.id}`}
+                          className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {camp.draftCount}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">0</span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <span className="text-muted-foreground">
