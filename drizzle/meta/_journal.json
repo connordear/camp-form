@@ -78,6 +78,20 @@
       "when": 1796144629239,
       "tag": "0010_medical_info_confirmed_for_year",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796581531621,
+      "tag": "0011_registration_offline_payment",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796583116842,
+      "tag": "0012_registration_registered_at",
+      "breakpoints": true
     }
   ]
 }

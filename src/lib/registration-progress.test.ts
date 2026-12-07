@@ -73,4 +73,17 @@ describe("summarizeWizardProgress", () => {
     expect(p.camp).toMatchObject({ state: "complete", count: 0 });
     expect(p.checkout).toMatchObject({ state: "complete", count: 0 });
   });
+
+  test("a closed draft is never offered for payment but still needs its forms", () => {
+    const p = summarizeWizardProgress([
+      { camperName, status: "closed", incompleteSteps: missing("camp") },
+      { camperName: "Liam", status: "closed", incompleteSteps: [] },
+    ]);
+    expect(p.camp).toMatchObject({ state: "attention", count: 1 });
+    expect(p.checkout).toEqual({
+      state: "not-started",
+      count: 0,
+      campers: [],
+    });
+  });
 });

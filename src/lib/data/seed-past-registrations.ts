@@ -185,6 +185,7 @@ for (const c of CAMPERS) {
         priceId: price.id,
         camperId: camper.id,
         status: r.status ?? "registered",
+        registeredAt: new Date(`${year}-05-01T12:00:00Z`),
         pricePaid: price.price,
         ...(refunded && {
           refundedAt: new Date(`${year}-06-01T12:00:00Z`),

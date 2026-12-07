@@ -67,3 +67,32 @@ test("a camp registration checkout completes and is marked registered", async ({
   // $100.00 plus tax.
   expect(pricePaid).toBeGreaterThanOrEqual(10000);
 });
+
+test.describe("past the sign-up cutoff", () => {
+  test.beforeEach(async () => {
+    const fixture = await createRegistrationFixture(USERS.user.email, {
+      startInDays: 3,
+    });
+    registrationId = fixture.registrationId;
+  });
+
+  test("a finished draft can't be paid online and says to call", async ({
+    page,
+  }) => {
+    await page.goto("/summer-camp/checkout");
+    await expect(page.getByText(E2E_CAMP_NAME)).toBeVisible();
+    await expect(page.getByText("Sign-up closed")).toBeVisible();
+    await expect(
+      page.getByText(/Online sign-up for this camp has closed/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: new RegExp(E2E_CAMP_NAME) }),
+    ).toHaveCount(0);
+
+    // The ids arrive in the URL, so the server refuses them too.
+    await page.goto(`/summer-camp/checkout/payment?ids=${registrationId}`);
+    await expect(
+      page.getByText("No valid registrations to pay for."),
+    ).toBeVisible();
+  });
+});

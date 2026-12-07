@@ -70,13 +70,20 @@ export async function cleanupRegistrationFixture(email: string) {
  * over, so the fixture camp has to stay inside the current year, which needs
  * at least a week left in it.
  */
-export async function createRegistrationFixture(email: string) {
+export async function createRegistrationFixture(
+  email: string,
+  {
+    // 7 keeps the camp clear of the 5-day sign-up cutoff; 5 or less puts the
+    // draft past it.
+    startInDays = 7,
+  }: { startInDays?: number } = {},
+) {
   await cleanupRegistrationFixture(email);
   const userId = await userIdFor(email);
 
   const today = campgroundToday();
   const year = Number(today.slice(0, 4));
-  const startDate = addDays(today, 7); // past the 5-day registration cutoff
+  const startDate = addDays(today, startInDays);
   const endDate = addDays(startDate, 2);
   if (Number(endDate.slice(0, 4)) !== year) {
     throw new Error("Registration fixture needs a camp inside the current year");
@@ -158,6 +165,9 @@ export async function getRegistrationStatus(id: string) {
     .select({
       status: schema.registrations.status,
       pricePaid: schema.registrations.pricePaid,
+      amountOwing: schema.registrations.amountOwing,
+      paidOffline: schema.registrations.paidOffline,
+      adminNotes: schema.registrations.adminNotes,
     })
     .from(schema.registrations)
     .where(eq(schema.registrations.id, id));
@@ -202,7 +212,7 @@ export async function createPastYearDraftFixture(email: string) {
     })
     .returning();
 
-  return { registrationId: registration.id };
+  return { registrationId: registration.id, camperId: camper.id, year };
 }
 
 export async function registrationExists(id: string) {
@@ -309,6 +319,7 @@ export async function createPastYearPaidFixture(
       priceId: pastPrice.id,
       camperId: camper.id,
       status: "registered",
+      registeredAt: new Date(`${pastYear}-05-01T12:00:00Z`),
       pricePaid: 10500,
     })
     .returning();

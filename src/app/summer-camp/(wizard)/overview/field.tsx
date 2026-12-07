@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { useMemo } from "react";
 import RegistrationBadge from "@/components/forms/registration-badge";
 import RemoveButton from "@/components/forms/remove-button";
+import { SignupClosedNote } from "@/components/registration/signup-closed-note";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -307,6 +308,11 @@ export const OverviewFieldGroup = withFieldGroup({
                               )}
                             </group.AppField>
                           )}
+                          {isDraft &&
+                            selectedCamp &&
+                            isClosed(selectedCamp) && (
+                              <SignupClosedNote className="w-full" />
+                            )}
                         </div>
 
                         {/* --- ACTIONS --- */}

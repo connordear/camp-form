@@ -32,12 +32,12 @@ interface CampRegistrationsDialogProps {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  draft: "Draft",
   registered: "Registered",
   refunded: "Refunded",
 };
 
-const STATUS_ORDER = ["registered", "draft", "refunded"];
+// Drafts are not listed here; they have their own view.
+const STATUS_ORDER = ["registered", "refunded"];
 
 export function CampRegistrationsDialog({
   camp,

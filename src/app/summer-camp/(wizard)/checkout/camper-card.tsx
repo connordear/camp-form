@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CheckoutStatusBadge } from "@/components/registration/checkout-status-badge";
+import { SignupClosedNote } from "@/components/registration/signup-closed-note";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { stepFixHref } from "@/lib/registration-steps";
 import { cn } from "@/lib/utils";
@@ -61,27 +62,36 @@ function RegistrationRow({
         </span>
       </div>
 
-      {status === "incomplete" && incompleteSteps && (
-        <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2">
-          <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
-            Missing:{" "}
-            {incompleteSteps.map((step, i) => (
-              <span key={step.step}>
-                {i > 0 && ", "}
-                <Link
-                  href={stepFixHref(step.step, {
-                    camperId: registration.camperId,
-                    registrationId: registration.id,
-                  })}
-                  className="underline underline-offset-2 hover:opacity-80"
-                >
-                  {step.label}
-                </Link>
-              </span>
-            ))}
-          </p>
-        </div>
+      {status === "closed" && (
+        <SignupClosedNote
+          className="mt-2"
+          formsLeft={(incompleteSteps?.length ?? 0) > 0}
+        />
       )}
+
+      {(status === "incomplete" || status === "closed") &&
+        incompleteSteps &&
+        incompleteSteps.length > 0 && (
+          <div className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2">
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+              Missing:{" "}
+              {incompleteSteps.map((step, i) => (
+                <span key={step.step}>
+                  {i > 0 && ", "}
+                  <Link
+                    href={stepFixHref(step.step, {
+                      camperId: registration.camperId,
+                      registrationId: registration.id,
+                    })}
+                    className="underline underline-offset-2 hover:opacity-80"
+                  >
+                    {step.label}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          </div>
+        )}
     </>
   );
 

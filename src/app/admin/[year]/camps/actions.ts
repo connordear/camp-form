@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminAction, adminPanelAction } from "@/lib/auth-helpers";
@@ -50,6 +50,9 @@ export type CampPrintRegistration = {
   campName: string;
   campYear: number;
   priceName: string | null;
+  /** Cents still to collect at camp; 0 when settled. */
+  amountOwing: number;
+  adminNotes: string | null;
   camper: {
     firstName: string;
     lastName: string;
@@ -198,6 +201,8 @@ export const getCampRegistrations = adminPanelAction(
         and(
           eq(registrations.campId, params.campId),
           eq(registrations.campYear, params.year),
+          // Drafts are in the Drafts view.
+          ne(registrations.status, "draft"),
         ),
       )
       .orderBy(registrations.createdAt);
@@ -252,6 +257,8 @@ export const getCampPrintRegistrations = adminAction(
       campName: row.campYear.camp.name,
       campYear: row.campYear.year,
       priceName: row.price?.name ?? null,
+      amountOwing: row.amountOwing ?? 0,
+      adminNotes: row.adminNotes,
       camper: {
         firstName: row.camper.firstName,
         lastName: row.camper.lastName,
