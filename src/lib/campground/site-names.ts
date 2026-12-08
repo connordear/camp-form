@@ -5,7 +5,10 @@ const MAX_COUNTER_DIGITS = 15;
  * Name for a duplicated site.
  * - Ends in a number ("Site 1"): the next number not already taken ("Site 2").
  *   Zero padding is kept ("Site 09" -> "Site 10", "Site 01" -> "Site 02").
- * - Otherwise: "<name> (copy)", then "(copy 2)", "(copy 3)" if taken.
+ * - Ends in a single letter ("Site A"): the next letter not already taken
+ *   ("Site B"), keeping its case ("Site a" -> "Site b").
+ * - Otherwise, or when no later letter is free: "<name> (copy)", then
+ *   "(copy 2)", "(copy 3)" if taken.
  * Names are compared ignoring case and surrounding spaces.
  */
 export function duplicateSiteName(
@@ -28,6 +31,21 @@ export function duplicateSiteName(
       candidate = `${prefix}${String(n).padStart(digits.length, "0")}`;
     } while (!isFree(candidate));
     return candidate;
+  }
+
+  // A lone letter at the end, set off by a space ("Site A", or just "A").
+  const letter = /^(|.*\s)([A-Za-z])$/.exec(trimmed);
+  if (letter) {
+    const [, prefix, char] = letter;
+    const last = char === char.toUpperCase() ? "Z" : "z";
+    for (
+      let code = char.charCodeAt(0) + 1;
+      code <= last.charCodeAt(0);
+      code++
+    ) {
+      const candidate = `${prefix}${String.fromCharCode(code)}`;
+      if (isFree(candidate)) return candidate;
+    }
   }
 
   let candidate = `${trimmed} (copy)`;
