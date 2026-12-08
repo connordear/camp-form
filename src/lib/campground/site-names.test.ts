@@ -24,8 +24,29 @@ describe("duplicateSiteName", () => {
     expect(duplicateSiteName("Site 09", ["Site 09"])).toBe("Site 10");
   });
 
-  test("adds (copy) when the name does not end in a number", () => {
-    expect(duplicateSiteName("Site A", ["Site A"])).toBe("Site A (copy)");
+  test("moves a trailing letter to the next one", () => {
+    expect(duplicateSiteName("Site A", ["Site A"])).toBe("Site B");
+    expect(duplicateSiteName("Site B", ["Site A", "Site B"])).toBe("Site C");
+    expect(duplicateSiteName("Site c", ["Site c"])).toBe("Site d");
+    expect(duplicateSiteName("A", ["A"])).toBe("B");
+  });
+
+  test("skips letters already in use", () => {
+    expect(duplicateSiteName("Site A", ["Site A", "Site B", "site c"])).toBe(
+      "Site D",
+    );
+  });
+
+  test("adds (copy) once no later letter is free", () => {
+    expect(duplicateSiteName("Site Z", ["Site Z"])).toBe("Site Z (copy)");
+    expect(duplicateSiteName("Site Y", ["Site Y", "Site Z"])).toBe(
+      "Site Y (copy)",
+    );
+  });
+
+  test("adds (copy) when the name does not end in a number or letter", () => {
+    expect(duplicateSiteName("Lakeside", ["Lakeside"])).toBe("Lakeside (copy)");
+    expect(duplicateSiteName("Site AB", [])).toBe("Site AB (copy)");
     expect(duplicateSiteName("Site 1 East", [])).toBe("Site 1 East (copy)");
     expect(duplicateSiteName("Site A (copy)", [])).toBe("Site A (copy) (copy)");
   });
@@ -44,12 +65,12 @@ describe("duplicateSiteName", () => {
 
   test("numbers further copies", () => {
     expect(
-      duplicateSiteName("Site A", [
-        "Site A",
-        "Site A (copy)",
-        "Site A (copy 2)",
+      duplicateSiteName("Lakeside", [
+        "Lakeside",
+        "Lakeside (copy)",
+        "Lakeside (copy 2)",
       ]),
-    ).toBe("Site A (copy 3)");
+    ).toBe("Lakeside (copy 3)");
   });
 
   test("ignores surrounding spaces", () => {
